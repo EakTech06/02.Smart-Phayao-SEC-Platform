@@ -1,7 +1,7 @@
-/** วาดลายเซ็นบน canvas (เมาส์ นิ้ว ปากกา) แล้วส่งเป็น PNG data URL + เปิดแท็บลายเซ็นจาก #signature */
+/** วาดลายเซ็นบน canvas (เมาส์ นิ้ว ปากกา) แล้วส่งเป็น PNG data URL + เปิดแท็บตาม #signature / #telegram */
 (() => {
-  if (location.hash === '#signature' && window.bootstrap) {
-    const tab = document.getElementById('signature-tab');
+  if (['#signature', '#telegram'].includes(location.hash) && window.bootstrap) {
+    const tab = document.getElementById(location.hash.slice(1) + '-tab');
     if (tab) {
       bootstrap.Tab.getOrCreateInstance(tab).show();
     }

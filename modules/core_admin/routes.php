@@ -19,6 +19,7 @@ use Modules\CoreAdmin\Controllers\RoleController;
 use Modules\CoreAdmin\Controllers\ServiceRoomController;
 use Modules\CoreAdmin\Controllers\SessionController;
 use Modules\CoreAdmin\Controllers\SettingController;
+use Modules\CoreAdmin\Controllers\TelegramController;
 use Modules\CoreAdmin\Controllers\UserController;
 use Modules\CoreAdmin\Controllers\UserPermissionController;
 
@@ -166,6 +167,10 @@ $router->group(['middleware' => ['auth', 'password.fresh']], static function (Ro
 
     // ทดสอบการเชื่อมต่อ Google Workspace
     $r->post('/settings/google-test', [SettingController::class, 'testGoogle'], ['csrf', 'perm:core.settings.manage']);
+    // Telegram Bot: ทดสอบ / ตั้งหรือยกเลิก Webhook
+    $r->post('/settings/telegram-test', [TelegramController::class, 'adminTest'], ['csrf', 'perm:core.settings.manage']);
+    $r->post('/settings/telegram-webhook', [TelegramController::class, 'adminWebhook'], ['csrf', 'perm:core.settings.manage']);
+    $r->delete('/settings/telegram-webhook', [TelegramController::class, 'adminWebhook'], ['csrf', 'perm:core.settings.manage']);
 
     // Profile
     $r->get('/profile', [ProfileController::class, 'index']);
@@ -175,4 +180,13 @@ $router->group(['middleware' => ['auth', 'password.fresh']], static function (Ro
     $r->post('/profile/signature', [ProfileController::class, 'signatureStore'], ['csrf']);
     $r->delete('/profile/signature', [ProfileController::class, 'signatureDestroy'], ['csrf']);
     $r->get('/profile/signature/image', [ProfileController::class, 'signatureImage']);
+    // เชื่อมบัญชี Telegram เพื่อรับการแจ้งเตือน
+    $r->post('/profile/telegram/link', [TelegramController::class, 'link'], ['csrf']);
+    $r->post('/profile/telegram/check', [TelegramController::class, 'check'], ['csrf']);
+    $r->post('/profile/telegram/test', [TelegramController::class, 'test'], ['csrf']);
+    $r->put('/profile/telegram', [TelegramController::class, 'update'], ['csrf']);
+    $r->delete('/profile/telegram', [TelegramController::class, 'destroy'], ['csrf']);
 });
+
+// Webhook ของ Telegram Bot (ไม่ต้องเข้าสู่ระบบ ตรวจด้วย secret token ใน header)
+$router->post('/telegram/webhook', [TelegramController::class, 'webhook']);

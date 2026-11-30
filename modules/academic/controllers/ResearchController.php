@@ -10,9 +10,12 @@ use Core\Exceptions\HttpException;
 use Core\Exceptions\ValidationException;
 use Core\Response;
 use Core\Session;
+use Core\Setting;
+use Core\XlsxWriter;
 use Modules\Academic\Services\InnovationService;
 use Modules\Academic\Services\ResearchLookup;
 use Modules\Academic\Services\ResearchReminderService;
+use Modules\Academic\Services\ResearchReportService;
 use Modules\Academic\Services\ResearchService;
 use Modules\Academic\Services\ResearchStorage;
 use Modules\Academic\Services\StudentLookup;
@@ -82,6 +85,44 @@ final class ResearchController extends Controller
                 $r['disabilities']
             ),
         ];
+    }
+
+    // ---------------------------------------------------------------- รายงาน (ข้อ 7)
+
+    /** รายงานสรุปพร้อมกราฟ พิมพ์ A4 / บันทึก PDF จากเบราว์เซอร์ */
+    public function report(): Response
+    {
+        $filters = $this->filters();
+
+        return $this->view('academic::research/report', [
+            'title' => 'รายงานงานวิจัยและพัฒนานวัตกรรม',
+            'report' => ResearchReportService::build($filters),
+            'filters' => $filters,
+            'orgName' => (string) Setting::get('org.name', config('app.org')),
+            'types' => ResearchService::types('research', false),
+            'mediaTypes' => ResearchService::types('innovation', false),
+            'years' => ResearchService::years(),
+        ]);
+    }
+
+    /** ส่งออก Excel: ตารางสรุปทุกส่วน + รายการงานวิจัย/สื่อ (ผู้มีสิทธิ์ดูทั้งหมด) */
+    public function reportExport(): Response
+    {
+        $filters = $this->filters();
+        $report = ResearchReportService::build($filters);
+        $xlsx = new XlsxWriter();
+        foreach (ResearchReportService::toSheets($report, (string) Setting::get('org.name', config('app.org')), self::canListAll()) as $name => $rows) {
+            $xlsx->addSheet($name, $rows);
+        }
+        $content = $xlsx->build();
+        Audit::log('research.report_export', 'academic', 'report', 'research', null, ['filters' => $report['filters']['text'], 'format' => 'xlsx']);
+        $name = 'รายงานงานวิจัยและนวัตกรรม_' . date('Y-m-d') . '.xlsx';
+
+        return new Response($content, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Length' => (string) strlen($content),
+            'Content-Disposition' => 'attachment; filename="research-report-' . date('Ymd') . ".xlsx\"; filename*=UTF-8''" . rawurlencode($name),
+        ]);
     }
 
     // ---------------------------------------------------------------- รายการ

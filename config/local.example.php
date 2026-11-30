@@ -31,5 +31,11 @@ return [
     'mail' => [
         'driver' => 'log', // production: 'apps_script' (ส่งผ่าน Gmail ของ Google Workspace)
     ],
+    // แจ้งเตือนผ่าน Telegram (สร้าง Bot กับ @BotFather) ดู config/telegram.php
+    'telegram' => [
+        'driver' => 'log',      // production: 'api'
+        'bot_token' => '',      // 123456789:AA...
+        'bot_username' => '',   // ชื่อ Bot ไม่ต้องมี @
+    ],
     // 'app' => ['url' => 'https://smart.example.go.th'], // URL เต็ม ใช้สร้างลิงก์ในอีเมล
 ];

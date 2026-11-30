@@ -82,9 +82,13 @@ $research = 'perm:' . implode(',', [ResearchLookup::PERM_SUBMIT, ResearchLookup:
 $researchWorks = 'perm:' . implode(',', [ResearchLookup::PERM_SUBMIT, ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW]);
 $researchSubmit = 'perm:' . ResearchLookup::PERM_SUBMIT;
 $researchManage = 'perm:' . ResearchLookup::PERM_MANAGE;
-$router->group(['middleware' => ['auth', 'password.fresh']], static function (Router $r) use ($research, $researchWorks, $researchSubmit, $researchManage): void {
+$researchReport = 'perm:' . implode(',', [ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW, ResearchLookup::PERM_MANAGE]);
+$router->group(['middleware' => ['auth', 'password.fresh']], static function (Router $r) use ($research, $researchWorks, $researchSubmit, $researchManage, $researchReport): void {
     $r->get('/academic/research', [ResearchController::class, 'dashboard'], [$research]);
     $r->get('/academic/research/dashboard-data', [ResearchController::class, 'dashboardData'], [$research]);
+    // รายงานสรุป (หัวหน้างาน/ผู้ตรวจ/ผู้บริหาร): พิมพ์ A4 / PDF และส่งออก Excel
+    $r->get('/academic/research/report', [ResearchController::class, 'report'], [$researchReport]);
+    $r->get('/academic/research/report/export', [ResearchController::class, 'reportExport'], [$researchReport]);
     $r->get('/academic/research/works', [ResearchController::class, 'index'], [$researchWorks]);
     $r->get('/academic/research/works/create', [ResearchController::class, 'create'], [$researchSubmit]);
     $r->post('/academic/research/works', [ResearchController::class, 'store'], ['csrf', $researchSubmit]);

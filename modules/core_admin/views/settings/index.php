@@ -47,6 +47,42 @@ foreach ($settings as $s) {
   </div>
 </div>
 
+<!-- Telegram Bot (token อยู่ใน config/local.php ไม่เก็บในฐานข้อมูล) -->
+<?php $tgReady = Modules\CoreAdmin\Services\TelegramService::isConfigured(); $tgLog = Modules\CoreAdmin\Services\TelegramService::isLogDriver(); ?>
+<div class="card shadow-sm mb-3">
+  <div class="card-body d-flex flex-wrap align-items-center gap-2">
+    <div class="me-auto">
+      <div class="fw-semibold"><i class="bi bi-telegram me-1"></i>Telegram Bot (แจ้งเตือนผู้ใช้ที่เชื่อมบัญชีจากหน้าโปรไฟล์)</div>
+      <div class="small text-muted">
+        <?php if ($tgReady): ?>
+          ตั้งค่าแล้ว: Bot <span class="font-monospace">@<?= e(Modules\CoreAdmin\Services\TelegramService::botUsername()) ?></span>
+          · ผู้ใช้ที่เชื่อมแล้ว <?= (int) Core\Database::instance()->fetchColumn('SELECT COUNT(*) FROM user_telegram') ?> คน
+          <?= $tgLog ? '· <span class="text-warning-emphasis">โหมด log (ไม่ส่งจริง เขียนลง storage/logs/telegram.log)</span>' : '' ?>
+        <?php else: ?>
+          ยังไม่ได้ตั้งค่า — สร้าง Bot กับ @BotFather แล้วใส่ telegram.bot_token และ telegram.bot_username ใน config/local.php
+        <?php endif; ?>
+      </div>
+      <?php if ($tgReady && !$tgLog): ?>
+        <div class="small text-muted">รับข้อความ /start: ตั้ง Webhook (โฮสต์ต้องเป็น HTTPS) หรือไม่ตั้งก็ได้ ระบบจะดึงข้อความเองเมื่อผู้ใช้กด "ตรวจสอบการเชื่อม"</div>
+      <?php endif; ?>
+    </div>
+    <form method="post" action="<?= e(url('/settings/telegram-test')) ?>">
+      <?= csrf_field() ?>
+      <button type="submit" class="btn btn-outline-primary" <?= $tgReady && !$tgLog ? '' : 'disabled' ?>><i class="bi bi-plug me-1"></i>ทดสอบการเชื่อมต่อ</button>
+    </form>
+    <?php if ($tgReady && !$tgLog): ?>
+      <form method="post" action="<?= e(url('/settings/telegram-webhook')) ?>">
+        <?= csrf_field() ?>
+        <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-link me-1"></i>ตั้ง Webhook</button>
+      </form>
+      <form method="post" action="<?= e(url('/settings/telegram-webhook')) ?>" data-confirm="ยกเลิก Webhook? ระบบจะดึงข้อความจาก Bot เองเมื่อผู้ใช้กดตรวจสอบการเชื่อม">
+        <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
+        <button type="submit" class="btn btn-link text-danger px-1">ยกเลิก Webhook</button>
+      </form>
+    <?php endif; ?>
+  </div>
+</div>
+
 <form method="post" action="<?= e(url('/settings')) ?>" enctype="multipart/form-data">
   <?= csrf_field() ?>
   <div class="card shadow-sm mb-3" id="branding">

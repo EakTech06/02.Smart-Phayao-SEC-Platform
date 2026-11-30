@@ -40,6 +40,26 @@ final class QrCode
         return (new self())->encode($data);
     }
 
+    /** QR เป็น SVG (เส้นขอบว่าง 4 โมดูลตามมาตรฐาน) สำหรับแสดงบนหน้าเว็บ */
+    public static function svg(string $data, int $px = 180, string $label = 'QR Code'): string
+    {
+        $m = self::matrix($data);
+        $n = count($m);
+        $path = '';
+        foreach ($m as $y => $row) {
+            foreach ($row as $x => $dark) {
+                if ($dark) {
+                    $path .= 'M' . ($x + 4) . ' ' . ($y + 4) . 'h1v1h-1z';
+                }
+            }
+        }
+        $view = $n + 8;
+
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $view . ' ' . $view . '" width="' . $px . '" height="' . $px
+            . '" role="img" aria-label="' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '" shape-rendering="crispEdges">'
+            . '<rect width="100%" height="100%" fill="#fff"/><path fill="#000" d="' . $path . '"/></svg>';
+    }
+
     /** @return list<list<bool>> */
     private function encode(string $data): array
     {

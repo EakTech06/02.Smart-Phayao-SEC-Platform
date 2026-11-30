@@ -1,10 +1,14 @@
-<?php /** @var array $user */ /** @var array|null $signature */ ?>
+<?php
+/** @var array $user */ /** @var array|null $signature */
+/** @var array|null $telegram */ /** @var bool $telegramReady */ /** @var string $telegramBot */ /** @var array|null $telegramLink */
+?>
 <h1 class="h4 mb-3">โปรไฟล์ของฉัน</h1>
 
 <ul class="nav nav-tabs mb-3">
   <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-info" type="button">ข้อมูลส่วนตัว</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-password" type="button">เปลี่ยนรหัสผ่าน</button></li>
   <li class="nav-item"><button class="nav-link" id="signature-tab" data-bs-toggle="tab" data-bs-target="#tab-signature" type="button">ลายเซ็น</button></li>
+  <li class="nav-item"><button class="nav-link" id="telegram-tab" data-bs-toggle="tab" data-bs-target="#tab-telegram" type="button"><i class="bi bi-telegram me-1"></i>Telegram</button></li>
 </ul>
 
 <div class="tab-content">
@@ -186,6 +190,79 @@
           <form method="post" action="<?= e(url('/profile/signature')) ?>" data-confirm="ลบภาพลายเซ็น? (ลายเซ็นที่ประทับในเอกสารแล้วไม่เปลี่ยนแปลง)">
             <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
             <button type="submit" class="btn btn-link text-danger px-0 btn-sm"><i class="bi bi-trash me-1"></i>ลบภาพลายเซ็น</button>
+          </form>
+        <?php endif; ?>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== แท็บ 4: เชื่อม Telegram เพื่อรับการแจ้งเตือน ===== -->
+  <div class="tab-pane fade" id="tab-telegram">
+    <div class="card shadow-sm" style="max-width:720px;">
+      <div class="card-body">
+        <h5 class="card-title mb-1"><i class="bi bi-telegram me-1"></i> แจ้งเตือนผ่าน Telegram</h5>
+        <p class="small text-body-secondary">รับการแจ้งเตือนเดียวกับกระดิ่งในระบบทางแชต Telegram เช่น มีงานส่งใหม่ ผลการตรวจ ถึงคิวลงนาม และใกล้ครบกำหนดส่ง</p>
+
+        <?php if ($telegram !== null): ?>
+          <div class="d-flex flex-wrap align-items-center gap-2 border rounded-3 p-3 mb-3">
+            <i class="bi bi-check-circle-fill text-success fs-4"></i>
+            <div class="me-auto">
+              <div class="fw-semibold">เชื่อมบัญชีแล้ว<?= $telegram['tg_name'] ? ': ' . e((string) $telegram['tg_name']) : '' ?><?= $telegram['tg_username'] ? ' (@' . e((string) $telegram['tg_username']) . ')' : '' ?></div>
+              <div class="small text-body-secondary">เมื่อ <?= e(thai_date((string) $telegram['linked_at'])) ?><?= $telegramBot !== '' ? ' · Bot: @' . e($telegramBot) : '' ?></div>
+            </div>
+            <span class="badge <?= (int) $telegram['is_enabled'] === 1 ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= (int) $telegram['is_enabled'] === 1 ? 'รับการแจ้งเตือน' : 'ปิดรับอยู่' ?></span>
+          </div>
+          <?php if ((int) $telegram['is_enabled'] !== 1): ?>
+            <div class="alert alert-warning py-2 small"><i class="bi bi-pause-circle me-1"></i>ปิดรับอยู่ (ถ้าไม่ได้ปิดเอง อาจเป็นเพราะบล็อกหรือลบแชตกับ Bot: เริ่มแชตกับ Bot ใหม่แล้วกดเปิดรับ)</div>
+          <?php endif; ?>
+          <div class="d-flex flex-wrap gap-2">
+            <form method="post" action="<?= e(url('/profile/telegram')) ?>">
+              <?= csrf_field() ?><input type="hidden" name="_method" value="PUT">
+              <input type="hidden" name="enabled" value="<?= (int) $telegram['is_enabled'] === 1 ? '0' : '1' ?>">
+              <button type="submit" class="btn btn-sm <?= (int) $telegram['is_enabled'] === 1 ? 'btn-outline-secondary' : 'btn-success' ?>">
+                <i class="bi <?= (int) $telegram['is_enabled'] === 1 ? 'bi-bell-slash' : 'bi-bell' ?> me-1"></i><?= (int) $telegram['is_enabled'] === 1 ? 'ปิดรับชั่วคราว' : 'เปิดรับการแจ้งเตือน' ?>
+              </button>
+            </form>
+            <form method="post" action="<?= e(url('/profile/telegram/test')) ?>">
+              <?= csrf_field() ?>
+              <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-send me-1"></i>ส่งข้อความทดสอบ</button>
+            </form>
+            <form method="post" action="<?= e(url('/profile/telegram')) ?>" class="ms-auto" data-confirm="ยกเลิกการเชื่อม Telegram? จะไม่ได้รับการแจ้งเตือนทางแชตอีก (เชื่อมใหม่ได้ภายหลัง)">
+              <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
+              <button type="submit" class="btn btn-sm btn-link text-danger"><i class="bi bi-x-circle me-1"></i>ยกเลิกการเชื่อม</button>
+            </form>
+          </div>
+        <?php elseif (!$telegramReady): ?>
+          <div class="alert alert-secondary py-2 small mb-0"><i class="bi bi-info-circle me-1"></i>ผู้ดูแลระบบยังไม่ได้ตั้งค่า Telegram Bot ของหน่วยงาน</div>
+        <?php elseif ($telegramLink !== null): ?>
+          <div class="border rounded-3 p-3">
+            <div class="row g-3 align-items-center">
+              <div class="col-auto"><?= Core\Pdf\QrCode::svg((string) $telegramLink['url'], 168, 'QR Code สำหรับเปิด Bot ใน Telegram บนมือถือ') ?></div>
+              <div class="col">
+                <ol class="small ps-3 mb-2">
+                  <li>กดปุ่มด้านล่าง หรือสแกน QR ด้วยมือถือที่มีแอป Telegram</li>
+                  <li>ในแชตกับ Bot <strong>@<?= e($telegramBot) ?></strong> กด <strong>เริ่ม (Start)</strong></li>
+                  <li>กลับมาที่หน้านี้ แล้วกด "ตรวจสอบการเชื่อม"</li>
+                </ol>
+                <div class="small text-body-secondary mb-2">ลิงก์ใช้ได้ครั้งเดียว ถึง <?= e(thai_date((string) $telegramLink['expires_at'])) ?> · อย่าส่งต่อให้ผู้อื่น</div>
+                <div class="d-flex flex-wrap gap-2">
+                  <a href="<?= e((string) $telegramLink['url']) ?>" target="_blank" rel="noopener" class="btn btn-primary btn-sm"><i class="bi bi-telegram me-1"></i>เปิด Telegram</a>
+                  <form method="post" action="<?= e(url('/profile/telegram/check')) ?>">
+                    <?= csrf_field() ?>
+                    <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-arrow-repeat me-1"></i>ตรวจสอบการเชื่อม</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+        <?php else: ?>
+          <form method="post" action="<?= e(url('/profile/telegram/link')) ?>">
+            <?= csrf_field() ?>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-link-45deg me-1"></i>เชื่อมบัญชี Telegram</button>
+          </form>
+          <form method="post" action="<?= e(url('/profile/telegram/check')) ?>" class="mt-2">
+            <?= csrf_field() ?>
+            <button type="submit" class="btn btn-link btn-sm px-0">กด Start ใน Telegram ไปแล้ว? ตรวจสอบการเชื่อม</button>
           </form>
         <?php endif; ?>
       </div>

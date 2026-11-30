@@ -10,7 +10,7 @@ use Core\Database;
 use Core\GoogleWorkspaceException;
 use Core\Mailer;
 
-/** การแจ้งเตือนในระบบ (กระดิ่ง) + อีเมลผ่าน Gmail ของ Google Workspace */
+/** การแจ้งเตือนในระบบ (กระดิ่ง) + อีเมลผ่าน Gmail ของ Google Workspace + Telegram (ผู้ใช้ที่เชื่อมบัญชีแล้ว) */
 final class NotificationService
 {
     public const TYPES = [
@@ -60,6 +60,12 @@ final class NotificationService
 
         if ($email) {
             self::email(array_column($recipients, 'email'), $title, $message, $link);
+        }
+        // Telegram: ส่งทุกการแจ้งเตือนให้ผู้รับที่เชื่อมบัญชีไว้ ล้มเหลวไม่ทำให้งานหลักล้ม
+        try {
+            TelegramService::queue(array_map('intval', array_column($recipients, 'id')), $title, $message, $link);
+        } catch (\Throwable $e) {
+            error_log('[notification telegram] ' . $e->getMessage());
         }
 
         return count($recipients);
@@ -190,8 +196,8 @@ final class NotificationService
         return preg_match('~^/(?!/)[A-Za-z0-9/_\-.?=&%#]*$~', $link) === 1 ? $link : null;
     }
 
-    /** URL เต็มสำหรับอีเมล: ใช้ app.url (กัน Host header injection) ถ้าไม่ได้ตั้งจึงใช้โฮสต์ของคำขอ */
-    private static function absoluteUrl(string $path): string
+    /** URL เต็มสำหรับอีเมล/Telegram: ใช้ app.url (กัน Host header injection) ถ้าไม่ได้ตั้งจึงใช้โฮสต์ของคำขอ */
+    public static function absoluteUrl(string $path): string
     {
         $base = rtrim((string) Config::get('app.url', ''), '/');
         if ($base === '') {

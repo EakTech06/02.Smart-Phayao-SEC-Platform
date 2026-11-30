@@ -12,6 +12,7 @@ use Core\Password;
 use Core\Response;
 use Core\Session;
 use Modules\CoreAdmin\Services\SignatureService;
+use Modules\CoreAdmin\Services\TelegramService;
 
 final class ProfileController extends Controller
 {
@@ -38,6 +39,10 @@ final class ProfileController extends Controller
             'title' => 'โปรไฟล์ของฉัน',
             'user'  => $user,
             'signature' => SignatureService::find((int) $user['id']),
+            'telegram' => TelegramService::link((int) $user['id']),
+            'telegramReady' => TelegramService::isConfigured(),
+            'telegramBot' => TelegramService::botUsername(),
+            'telegramLink' => is_array($l = Session::getFlash('telegram_link')) ? $l : null,
         ]);
     }
 
