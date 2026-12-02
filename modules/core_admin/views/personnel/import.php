@@ -42,16 +42,61 @@ use Modules\CoreAdmin\Services\UserService;
         <div class="card-body small">
           <a href="<?= e(url('/personnel/import/template')) ?>" class="btn btn-sm btn-outline-success mb-2"><i class="bi bi-download me-1"></i>ดาวน์โหลดไฟล์ต้นแบบ</a>
           <ul class="mb-2 ps-3">
-            <li>จำเป็น: <code>first_name</code>, <code>last_name</code>, <code>department_code</code></li>
+            <li>จำเป็น (<span class="text-danger">*</span>): <code>first_name</code>, <code>last_name</code>, <code>department_code</code> — คอลัมน์อื่นเว้นว่างได้</li>
             <li><code>employee_code</code>: <strong>เว้นว่าง</strong> = บุคลากรใหม่ (ระบบสร้างรหัสให้อัตโนมัติ) / ใส่รหัสเดิม = แก้ไขบุคลากรรายนั้น</li>
+            <li>แถวที่ 2 ของไฟล์ต้นแบบเป็น<strong>แถวตัวอย่าง ให้ลบออก</strong>ก่อนนำเข้า (หัวคอลัมน์แถวแรกห้ามแก้ไข)</li>
             <li>วันที่: <code>2568-05-16</code> หรือ <code>16/05/2568</code> (พ.ศ. หรือ ค.ศ.)</li>
-            <li>ประเภท: <?= e(implode(', ', UserService::EMPLOYMENT_TYPES)) ?></li>
-            <li>สถานะ: <?= e(implode(', ', PersonnelService::STATUSES)) ?> (ว่าง = ปฏิบัติงาน)</li>
-            <li><code>education_level</code>: <?= e(implode(', ', PersonnelService::EDUCATION_LEVELS)) ?>
-              — เพิ่มเป็นข้อมูลการศึกษา 1 รายการ (ระดับที่มีอยู่แล้วไม่เพิ่มซ้ำ) หลายระดับให้เพิ่มที่หน้าแก้ไขบุคลากร</li>
+            <li>ช่องตัวเลือกใส่ได้ทั้งชื่อภาษาไทยหรือรหัสภาษาอังกฤษ (ดูตารางด้านล่าง)</li>
+            <li><code>education_level</code> + <code>education_major</code>: เพิ่มเป็นข้อมูลการศึกษา 1 รายการ (ระดับที่มีอยู่แล้วไม่เพิ่มซ้ำ) หลายระดับให้เพิ่มที่หน้าแก้ไขบุคลากร</li>
             <li>คอลัมน์ที่ไม่มีในไฟล์ (เช่น ไฟล์ต้นแบบรุ่นเก่า) จะคงค่าเดิมเมื่ออัปเดต</li>
-            <li>Excel: บันทึกเป็น "CSV UTF-8 (Comma delimited)"</li>
+            <li>Excel: บันทึกเป็น "CSV UTF-8 (Comma delimited)" · ก่อนพิมพ์ให้จัดรูปแบบคอลัมน์
+              <code>national_id</code> <code>phone</code> และคอลัมน์วันที่เป็น <strong>ข้อความ (Text)</strong>
+              มิฉะนั้น Excel จะแปลงเลขบัตร 13 หลักเป็น 1.1E+12 และแปลงรูปแบบวันที่ — ตรวจผลในขั้นตรวจสอบก่อนยืนยันทุกครั้ง</li>
           </ul>
+          <details class="mb-2">
+            <summary class="fw-semibold">คอลัมน์ทั้งหมดในไฟล์ (<?= count(PersonnelImportService::COLUMNS) ?> คอลัมน์)</summary>
+            <?php
+            $choices = [
+                'gender' => PersonnelService::GENDERS,
+                'employment_type' => UserService::EMPLOYMENT_TYPES,
+                'education_level' => PersonnelService::EDUCATION_LEVELS,
+                'status' => PersonnelService::STATUSES,
+            ];
+            $hints = [
+                'employee_code' => 'ว่าง = บุคลากรใหม่',
+                'department_code' => 'รหัสหรือชื่อฝ่าย/งาน (รายการด้านล่าง)',
+                'service_unit_code' => 'รหัสหรือชื่อหน่วยบริการ (รายการด้านล่าง)',
+                'employment_type' => 'ว่าง = ข้าราชการ',
+                'position' => 'ข้อความ เช่น ' . implode(', ', PersonnelService::POSITIONS) . ' (ชื่อตำแหน่งเดิม เช่น ผู้อำนวยการ ครูอัตราจ้าง แปลงเป็นชื่อใหม่ให้อัตโนมัติ)',
+                'first_position' => 'ข้อความ ใช้ชื่อตำแหน่งเดียวกับ position',
+                'status' => 'ว่าง = ปฏิบัติงาน',
+                'national_id' => 'ตัวเลข 13 หลัก',
+                'email' => 'ห้ามซ้ำกับบุคลากรอื่น',
+            ];
+            $labels = PersonnelService::LABELS + [
+                'department_code' => PersonnelService::LABELS['department_id'],
+                'service_unit_code' => PersonnelService::LABELS['service_unit_id'],
+            ];
+            ?>
+            <table class="table table-sm small mt-2 mb-0">
+              <thead class="table-light"><tr><th>คอลัมน์</th><th>ความหมาย / ค่าที่ใช้ได้</th></tr></thead>
+              <tbody>
+                <?php foreach (PersonnelImportService::COLUMNS as $col): ?>
+                  <tr>
+                    <td class="font-monospace text-nowrap"><?= e($col) ?><?php if (in_array($col, PersonnelImportService::REQUIRED, true)): ?><span class="text-danger">*</span><?php endif; ?></td>
+                    <td>
+                      <?= e($labels[$col] ?? $col) ?>
+                      <?php if (str_ends_with($col, '_date')): ?><span class="text-muted">— วันที่</span><?php endif; ?>
+                      <?php if (isset($hints[$col])): ?><span class="text-muted">— <?= e($hints[$col]) ?></span><?php endif; ?>
+                      <?php if (isset($choices[$col])): ?>
+                        <div class="text-muted"><?= e(implode(', ', array_map(static fn ($k, $v): string => "{$v} ({$k})", array_keys($choices[$col]), $choices[$col]))) ?></div>
+                      <?php endif; ?>
+                    </td>
+                  </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </details>
           <div class="fw-semibold">รหัสฝ่าย/งาน (department_code)</div>
           <ul class="mb-0 ps-3">
             <?php foreach ($departments as $d): ?>

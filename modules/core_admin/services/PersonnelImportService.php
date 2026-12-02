@@ -32,13 +32,19 @@ final class PersonnelImportService
         'department_code', 'service_unit_code', 'phone', 'email', 'address', 'start_date', 'end_date', 'status', 'note', 'national_id',
     ];
 
+    /** หมายเหตุของแถวตัวอย่างในไฟล์ต้นแบบ — ถ้าลืมลบแถวนี้ ระบบจะแจ้งข้อผิดพลาดแทนการสร้างบุคลากรตัวอย่าง */
+    public const SAMPLE_NOTE = 'แถวตัวอย่าง - ลบแถวนี้ก่อนนำเข้า';
+
+    /** คอลัมน์ที่ต้องมีในไฟล์ (ค่าว่างไม่ได้) */
+    public const REQUIRED = ['first_name', 'last_name', 'department_code'];
+
     public static function templateCsv(): string
     {
         $example = [
             '', 'นาง', 'สมใจ', 'ใจดี', 'ใจ', 'หญิง', '2528-04-12', 'ครู', '12345', 'ครูชำนาญการ',
             'ข้าราชการ', 'ปริญญาโท', 'การศึกษาพิเศษ', '', 'ค12345678', '2572-03-31', 'ครูผู้ช่วย', '2555-05-16',
             'ACADEMIC', 'SU_PONG', '0812345678', 'somjai@py-sec.ac.th', '',
-            '2555-05-16', '', 'ปฏิบัติงาน', '', '',
+            '2555-05-16', '', 'ปฏิบัติงาน', self::SAMPLE_NOTE, '',
         ];
 
         return "\xEF\xBB\xBF" . self::csvLine(self::COLUMNS) . self::csvLine($example);
@@ -94,6 +100,13 @@ final class PersonnelImportService
                 } elseif (!PersonnelService::canCreate()) {
                     throw new ValidationException(['employee_code' => ['คุณไม่มีสิทธิ์เพิ่มบุคลากรใหม่']]);
                 }
+                // สังกัดหลัก/รอง ตรวจเหมือนตอนบันทึกจริง (คอลัมน์ที่ไม่มีในไฟล์ = ใช้ค่าเดิม)
+                $current = $existing !== null ? EmployeeModel::findDetail((int) $existing['id']) : null;
+                $affiliation = $data;
+                foreach ($current !== null ? $data['_absent'] : [] as $field) {
+                    $affiliation[$field] = $current[$field] ?? '';
+                }
+                PersonnelService::assertAffiliation($affiliation, $current);
                 $nidHash = !empty($data['national_id'])
                     ? PersonnelService::nationalIdHash((string) preg_replace('/\D/', '', (string) $data['national_id']))
                     : null;
@@ -252,7 +265,7 @@ final class PersonnelImportService
             throw new ValidationException(['file' => ['ไม่พบหัวคอลัมน์ในไฟล์']]);
         }
         $header = array_map(static fn ($h): string => strtolower(trim((string) $h)), $header);
-        $missing = array_diff(['first_name', 'last_name', 'department_code'], $header);
+        $missing = array_diff(self::REQUIRED, $header);
         if ($missing !== []) {
             throw new ValidationException(['file' => ['ขาดคอลัมน์ที่จำเป็น: ' . implode(', ', $missing)]]);
         }
@@ -281,6 +294,9 @@ final class PersonnelImportService
     /** แปลงค่าจาก CSV (รับได้ทั้งรหัสภาษาอังกฤษและป้ายภาษาไทย / วันที่ พ.ศ. หรือ ค.ศ.) */
     private static function normalize(array $record, array $departments): array
     {
+        if (($record['note'] ?? '') === self::SAMPLE_NOTE) {
+            throw new ValidationException(['note' => ['เป็นแถวตัวอย่างจากไฟล์ต้นแบบ กรุณาลบแถวนี้ออกก่อนนำเข้า']]);
+        }
         $data = [];
         foreach (PersonnelService::FIELDS as $field) {
             $data[$field] = $record[$field] ?? '';
@@ -294,6 +310,15 @@ final class PersonnelImportService
         $data['employment_type'] = self::mapLabel($data['employment_type'], UserService::EMPLOYMENT_TYPES, 'civil_servant');
         $data['gender'] = self::mapLabel($data['gender'], PersonnelService::GENDERS, '');
         $data['status'] = self::mapLabel($data['status'], PersonnelService::STATUSES, 'active');
+        // ชื่อตำแหน่งเดิม (ก่อนปรับรายการตำแหน่ง) แปลงเป็นชื่อใหม่ — ตำแหน่งอื่นใช้ตามที่พิมพ์
+        foreach (['position', 'first_position'] as $field) {
+            $value = trim((string) $data[$field]);
+            $data[$field] = PersonnelService::LEGACY_POSITIONS[$value] ?? $data[$field];
+        }
+        // ไฟล์รุ่นเดิมใช้ "ลูกจ้างชั่วคราว" ก่อนเปลี่ยนชื่อประเภท
+        if (trim((string) $data['employment_type']) === 'ลูกจ้างชั่วคราว') {
+            $data['employment_type'] = 'temporary_employee';
+        }
 
         $dept = mb_strtolower(trim((string) ($record['department_code'] ?? '')));
         $data['department_id'] = $departments[$dept] ?? '';
@@ -308,6 +333,10 @@ final class PersonnelImportService
         }
         foreach (['birth_date', 'start_date', 'end_date', 'license_expiry_date', 'appointment_date'] as $field) {
             $data[$field] = self::normalizeDate((string) $data[$field], PersonnelService::LABELS[$field]);
+        }
+        // Excel ตัดเลข 0 นำหน้าเบอร์โทรเมื่อเปิดไฟล์ CSV (0812345678 → 812345678): เติมกลับให้
+        if (preg_match('/^[1-9]\d{7,8}$/', (string) $data['phone'])) {
+            $data['phone'] = '0' . $data['phone'];
         }
         $data['_education'] = self::education($record);
 
@@ -391,6 +420,10 @@ final class PersonnelImportService
         }
         if (!checkdate($mo, $d, $y)) {
             throw new ValidationException(['date' => ["{$label} ไม่ใช่วันที่ที่มีอยู่จริง"]]);
+        }
+        // ปีผิดปกติ เช่น Excel แปลงปี พ.ศ. ซ้ำอีกรอบ (2568 → 3111) หรือพิมพ์ปีผิด
+        if ($y < 1900 || $y > 2200) {
+            throw new ValidationException(['date' => ["{$label} ปีไม่ถูกต้อง ({$value}) — ใช้ปี พ.ศ. หรือ ค.ศ. 4 หลัก"]]);
         }
 
         return sprintf('%04d-%02d-%02d', $y, $mo, $d);

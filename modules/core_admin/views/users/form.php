@@ -1,6 +1,7 @@
 <?php
 
 use Core\Session;
+use Modules\CoreAdmin\Services\PersonnelService;
 use Modules\CoreAdmin\Services\UserService;
 
 /** @var array|null $user */
@@ -114,7 +115,7 @@ $currentStatus = $hasOld ? old('status', 'active') : (($user['status'] ?? 'activ
         <?= $input('first_name', 'ชื่อ', ['required' => true]) ?>
         <?= $input('last_name', 'นามสกุล', ['required' => true]) ?>
         <?= $input('nickname', 'ชื่อเล่น') ?>
-        <?= $input('position', 'ตำแหน่ง') ?>
+        <?= $input('position', 'ตำแหน่ง', ['list' => 'position-options']) ?>
         <?= $input('academic_rank', 'วิทยฐานะ') ?>
 
         <div class="col-12 col-md-6">
@@ -158,4 +159,7 @@ $currentStatus = $hasOld ? old('status', 'active') : (($user['status'] ?? 'activ
 
 <datalist id="title-options">
   <option value="นาย"><option value="นาง"><option value="นางสาว"><option value="ว่าที่ร้อยตรี"><option value="ว่าที่ร้อยตรีหญิง">
+</datalist>
+<datalist id="position-options">
+  <?php foreach (PersonnelService::POSITIONS as $pos): ?><option value="<?= e($pos) ?>"><?php endforeach; ?>
 </datalist>

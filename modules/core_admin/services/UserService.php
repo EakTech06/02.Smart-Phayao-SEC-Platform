@@ -19,7 +19,7 @@ final class UserService
         'civil_servant' => 'ข้าราชการ',
         'government_employee' => 'พนักงานราชการ',
         'permanent_employee' => 'ลูกจ้างประจำ',
-        'temporary_employee' => 'ลูกจ้างชั่วคราว',
+        'temporary_employee' => 'ลูกจ้างชั่วคราว (ครูผู้ช่วย)',
         'contract_9000' => 'จ้างเหมา (9,000)',
         'contract_15000' => 'จ้างเหมา (15,000)',
     ];

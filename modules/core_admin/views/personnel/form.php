@@ -261,8 +261,7 @@ $action = url($isEdit ? '/personnel/' . (int) $employee['id'] : '/personnel');
   <option value="นาย"><option value="นาง"><option value="นางสาว"><option value="ว่าที่ร้อยตรี"><option value="ว่าที่ร้อยตรีหญิง"><option value="ดร.">
 </datalist>
 <datalist id="position-options">
-  <option value="ผู้อำนวยการ"><option value="รองผู้อำนวยการ"><option value="ครู"><option value="ครูผู้ช่วย"><option value="พนักงานราชการ (ครู)">
-  <option value="ครูอัตราจ้าง"><option value="พี่เลี้ยงเด็กพิการ"><option value="นักกายภาพบำบัด"><option value="เจ้าหน้าที่ธุรการ"><option value="นักการภารโรง">
+  <?php foreach (PersonnelService::POSITIONS as $pos): ?><option value="<?= e($pos) ?>"><?php endforeach; ?>
 </datalist>
 <datalist id="rank-options">
   <option value="ครูชำนาญการ"><option value="ครูชำนาญการพิเศษ"><option value="ครูเชี่ยวชาญ"><option value="ครูเชี่ยวชาญพิเศษ">
