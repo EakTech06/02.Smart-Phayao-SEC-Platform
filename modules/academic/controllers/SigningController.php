@@ -13,14 +13,13 @@ use Core\Response;
 use Core\Session;
 use Modules\Academic\Services\InnovationLookup;
 use Modules\Academic\Services\InnovationService;
-use Modules\Academic\Services\ResearchLookup;
 use Modules\Academic\Services\ResearchService;
 use Modules\Academic\Services\SigningLookup;
 use Modules\Academic\Services\SigningService;
 use Modules\CoreAdmin\Services\SignatureService;
 
 /**
- * หน้ากำหนดตำแหน่งลายเซ็นและลงนาม 4 ลำดับ (ใช้ร่วมกัน: งานวิจัย /academic/research/works/{id}, สื่อนวัตกรรม /academic/innovation/media/{id})
+ * หน้ากำหนดตำแหน่งลายเซ็นและลงนาม 4 ลำดับของสื่อนวัตกรรม /academic/innovation/media/{id} (คู่มือ / รายงาน · งานวิจัยไม่มีการลงนาม)
  * สิทธิ์ดูตามงาน (findVisible) การลงนามตรวจสิทธิ์ลำดับใน SigningService
  */
 final class SigningController extends Controller
@@ -119,7 +118,7 @@ final class SigningController extends Controller
         if ($editable !== [] && trim((string) $this->request->input('boxes', '')) !== '') {
             SigningService::saveBoxes($ctx, $this->boxInput(), $editable, $userId);
         }
-        $service = $kind === 'research' ? ResearchService::class : InnovationService::class;
+        $service = InnovationService::class;
         if ($mode === 'submit') {
             $to = $service::submit($record, $password);
             Session::flash('success', 'ลงนามลำดับที่ 1 และส่งเรียบร้อยแล้ว: ' . $this->statusLabel($kind, $to) . ' ผู้ตรวจจะได้รับการแจ้งเตือน');
@@ -140,7 +139,7 @@ final class SigningController extends Controller
     {
         [$kind, $record] = $this->resolve($area, $sub, $id);
         $note = mb_substr(trim((string) $this->request->input('note', '')), 0, 1000);
-        $kind === 'research' ? ResearchService::returnFromSigning($record, $note) : InnovationService::returnFromSigning($record, $note);
+        InnovationService::returnFromSigning($record, $note);
         Session::flash('success', 'ส่งกลับแก้ไขแล้ว และแจ้งครูเจ้าของงานแล้ว');
 
         return $this->redirect($this->base($kind, $record));
@@ -150,7 +149,7 @@ final class SigningController extends Controller
     {
         [$kind, $record] = $this->resolve($area, $sub, $id);
         $reason = mb_substr(trim((string) $this->request->input('reason', '')), 0, 500);
-        $kind === 'research' ? ResearchService::revokeApproval($record, $reason) : InnovationService::revokeApproval($record, $reason);
+        InnovationService::revokeApproval($record, $reason);
         Session::flash('success', 'ยกเลิกการอนุมัติแล้ว ลายเซ็นและเลขที่เอกสารถูกยกเลิก');
 
         return $this->redirect($this->base($kind, $record));
@@ -160,7 +159,7 @@ final class SigningController extends Controller
     public function signed(string $area, string $sub, string $id, string $sid): Response
     {
         [$kind, $record] = $this->resolve($area, $sub, $id);
-        $types = $kind === 'research' ? ['research'] : ['manual', 'report'];
+        $types = ['manual', 'report'];
         $signature = null;
         foreach ($types as $type) {
             $row = \Core\Database::instance()->fetch('SELECT * FROM research_signatures WHERE id = ? AND doc_type = ? AND doc_id = ?', [(int) $sid, $type, (int) $record['id']]);
@@ -185,7 +184,6 @@ final class SigningController extends Controller
     private function resolve(string $area, string $sub, string $id): array
     {
         return match ("{$area}/{$sub}") {
-            'research/works' => ['research', ResearchService::findVisible((int) $id)],
             'innovation/media' => ['media', InnovationService::findVisible((int) $id)],
             default => throw new HttpException(404),
         };
@@ -193,12 +191,12 @@ final class SigningController extends Controller
 
     private function context(string $kind, array $record): array
     {
-        return $kind === 'research' ? ResearchService::signContext($record) : InnovationService::signContext($record);
+        return InnovationService::signContext($record);
     }
 
     private function base(string $kind, array $record): string
     {
-        return $kind === 'research' ? ResearchService::link((int) $record['id']) : InnovationService::link((int) $record['id']);
+        return InnovationService::link((int) $record['id']);
     }
 
     /** submit = เจ้าของลงนามลำดับ 1 และส่ง / sign = ผู้มีสิทธิ์ลงนามลำดับที่รอ / view = ดูอย่างเดียว */
@@ -216,7 +214,7 @@ final class SigningController extends Controller
 
     private function statusLabel(string $kind, string $status): string
     {
-        return $kind === 'research' ? ResearchLookup::statusLabel($status) : InnovationLookup::statusLabel($status);
+        return InnovationLookup::statusLabel($status);
     }
 
     /** ตำแหน่งกรอบจากฟอร์ม: boxes = JSON {"1": {page, x, y, w, h}, ...} */

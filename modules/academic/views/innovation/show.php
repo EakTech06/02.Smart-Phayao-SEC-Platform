@@ -6,6 +6,7 @@ use Modules\Academic\Services\StudentLookup;
 
 /** @var array $media */
 /** @var bool $isOwner */
+/** @var bool $canDelete ผู้จัดทำ หรือผู้ดูแลระบบ */
 /** @var bool $canReview */
 /** @var array{manual: list<array>, report: list<array>} $versions */
 /** @var array $logs */
@@ -80,28 +81,41 @@ $reached = match (true) {
       <span><i class="bi bi-tag me-1"></i><?= e($media['type_name']) ?></span>
     </div>
   </div>
-  <?php if ($isOwner): ?>
+  <?php if ($isOwner || $canDelete): ?>
     <div class="d-flex flex-wrap gap-2">
-      <?php if ($status === 'in_use'): ?>
+      <?php if ($isOwner && $status === 'in_use'): ?>
         <a href="<?= e(url($base . '/report')) ?>" class="btn btn-primary"><i class="bi bi-file-earmark-arrow-up me-1"></i>ส่งรายงานการใช้สื่อ</a>
       <?php endif; ?>
       <?php if ($editable): ?>
         <a href="<?= e(url($base . '/edit')) ?>" class="btn btn-outline-primary"><i class="bi bi-pencil me-1"></i><?= $revisionDoc === 'report' ? 'แก้ไขข้อมูลการใช้สื่อ' : 'แก้ไขข้อมูล' ?></a>
       <?php endif; ?>
-      <?php if ($isNewDoc): ?>
+      <?php if ($isOwner && $isNewDoc): ?>
         <a href="<?= e(url($base . '/sign')) ?>" class="btn btn-primary"><i class="bi bi-pen me-1"></i>ลงนามและส่ง<?= $status === 'draft' ? 'คู่มือ' : 'รายงาน' ?></a>
       <?php endif; ?>
-      <?php if ($status === 'draft' && $media['submitted_at'] === null): ?>
+      <?php if ($isOwner && in_array($status, InnovationLookup::OWNER_CANCELLABLE, true) && !($status === 'draft' && $media['submitted_at'] === null)): ?>
+        <button type="button" class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#cancel-box" aria-expanded="false" aria-controls="cancel-box"><i class="bi bi-slash-circle me-1"></i>ยกเลิก</button>
+      <?php endif; ?>
+      <?php if ($canDelete && $media['submitted_at'] === null): ?>
         <form method="post" action="<?= e(url($base)) ?>" data-confirm="ลบร่างสื่อนวัตกรรมนี้?">
           <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
           <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash me-1"></i>ลบร่าง</button>
         </form>
-      <?php elseif (in_array($status, InnovationLookup::OWNER_CANCELLABLE, true)): ?>
-        <button type="button" class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#cancel-box" aria-expanded="false" aria-controls="cancel-box"><i class="bi bi-slash-circle me-1"></i>ยกเลิก</button>
+      <?php elseif ($canDelete): ?>
+        <button type="button" class="btn btn-danger" data-bs-toggle="collapse" data-bs-target="#delete-box" aria-expanded="false" aria-controls="delete-box"><i class="bi bi-trash me-1"></i>ลบงาน</button>
       <?php endif; ?>
     </div>
   <?php endif; ?>
 </div>
+
+<?php if ($canDelete && $media['submitted_at'] !== null): ?>
+  <form method="post" action="<?= e(url($base)) ?>" class="collapse card card-body border-danger shadow-sm mb-3" id="delete-box" data-confirm="ยืนยันลบสื่อนวัตกรรมนี้? งานจะหายจากรายการ แดชบอร์ด และรายงานทั้งหมด">
+    <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
+    <p class="small text-body-secondary mb-2"><i class="bi bi-info-circle me-1"></i>งานนี้ส่งแล้ว เมื่อลบจะหายจากรายการ แดชบอร์ด และรายงาน<?= $isOwner ? '' : ' และแจ้งผู้จัดทำ' ?> (ไฟล์และประวัติยังเก็บไว้ในระบบ)</p>
+    <label class="form-label fw-semibold" for="delete-reason">เหตุผลที่ลบ <span class="text-danger">*</span></label>
+    <textarea id="delete-reason" name="reason" rows="2" maxlength="1000" class="form-control mb-2" required></textarea>
+    <div><button type="submit" class="btn btn-danger"><i class="bi bi-trash me-1"></i>ยืนยันลบงาน</button></div>
+  </form>
+<?php endif; ?>
 
 <?php if ($isOwner && in_array($status, InnovationLookup::OWNER_CANCELLABLE, true) && !($status === 'draft' && $media['submitted_at'] === null)): ?>
   <form method="post" action="<?= e(url($base . '/cancel')) ?>" class="collapse card card-body shadow-sm mb-3" id="cancel-box" data-confirm="ยืนยันยกเลิกสื่อนวัตกรรมนี้? (ยกเลิกแล้วส่งต่อไม่ได้)">

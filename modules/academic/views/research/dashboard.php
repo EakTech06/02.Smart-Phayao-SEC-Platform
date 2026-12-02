@@ -17,7 +17,7 @@ use Modules\Academic\Services\StudentLookup;
 /** @var bool $canListAll */
 /** @var array $types */
 /** @var array $years */
-/** @var array|null $round */
+/** @var list<array> $deadlines ข้อความกำหนดส่ง (ResearchDeadlineService) */
 
 $query = static fn (array $over = []): string => http_build_query(array_filter(
     array_merge(['view' => $mine ? 'mine' : 'all'], $filters, $over),
@@ -37,7 +37,6 @@ if ($mine) {
     $tiles[] = ['draft', 'pencil-square', 'tone-1', 'ร่างที่ยังไม่ส่ง'];
 }
 $json = static fn (mixed $v): string => json_encode($v, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-$daysLeft = $round !== null ? (int) floor((strtotime((string) $round['due_on']) - strtotime(date('Y-m-d'))) / 86400) : null;
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
@@ -53,6 +52,9 @@ $daysLeft = $round !== null ? (int) floor((strtotime((string) $round['due_on']) 
     <a href="<?= e(url('/academic/innovation/media' . ($canListAll && !$mine ? '' : '?view=mine'))) ?>" class="btn btn-outline-secondary"><i class="bi bi-lightbulb me-1"></i><?= $canListAll ? 'รายการสื่อนวัตกรรม' : 'สื่อนวัตกรรมของฉัน' ?></a>
     <?php if ($canListAll || can(ResearchLookup::PERM_MANAGE)): ?>
       <a href="<?= e(url('/academic/research/report?' . http_build_query(array_filter($filters, static fn ($v): bool => $v !== '' && $v !== 0) + ['year_id' => $filters['year_id']]))) ?>" class="btn btn-outline-success"><i class="bi bi-file-earmark-bar-graph me-1"></i>รายงาน</a>
+    <?php endif; ?>
+    <?php if (can(ResearchLookup::PERM_MANAGE)): ?>
+      <a href="<?= e(url('/academic/research/settings')) ?>" class="btn btn-outline-secondary" title="ประเภทงานวิจัย/สื่อ รอบการส่ง และกำหนดส่งรายงาน"><i class="bi bi-gear me-1"></i>ตั้งค่า</a>
     <?php endif; ?>
     <?php if (can(ResearchLookup::PERM_SUBMIT)): ?>
       <a href="<?= e(url('/academic/research/works/create')) ?>" class="btn btn-primary"><i class="bi bi-upload me-1"></i>ส่งงานวิจัย</a>
@@ -116,12 +118,21 @@ $daysLeft = $round !== null ? (int) floor((strtotime((string) $round['due_on']) 
   </div>
 </form>
 
-<?php if ($round !== null): ?>
-  <div class="alert alert-<?= $daysLeft < 0 ? 'danger' : ($daysLeft <= 7 ? 'warning' : 'info') ?> d-flex align-items-center gap-2">
-    <i class="bi bi-calendar-event"></i>
-    <div><strong><?= e($round['title']) ?></strong> · ครบกำหนดส่ง <?= e(thai_date((string) $round['due_on'], false, true)) ?>
-      (<?= $daysLeft < 0 ? 'เลยกำหนด ' . abs($daysLeft) . ' วัน' : ($daysLeft === 0 ? 'วันนี้' : 'อีก ' . $daysLeft . ' วัน') ?>)</div>
-  </div>
+<?php if ($deadlines !== []): ?>
+  <section class="mb-3" aria-label="กำหนดส่งงาน">
+    <?php foreach ($deadlines as $d): ?>
+      <div class="alert alert-<?= e($d['tone']) ?> d-flex flex-wrap align-items-center gap-2 py-2 mb-2" role="<?= $d['tone'] === 'danger' ? 'alert' : 'status' ?>">
+        <i class="bi bi-<?= e($d['icon']) ?> fs-5" aria-hidden="true"></i>
+        <div class="me-auto">
+          <div class="fw-semibold"><?= e($d['title']) ?></div>
+          <div class="small"><?= e($d['text']) ?></div>
+        </div>
+        <?php foreach ($d['links'] as $i => [$href, $label]): ?>
+          <a href="<?= e(url($href)) ?>" class="btn btn-sm <?= $i === 0 && in_array($d['tone'], ['danger', 'warning'], true) ? 'btn-' . e($d['tone']) : 'btn-outline-secondary' ?>"><?= e($label) ?></a>
+        <?php endforeach; ?>
+      </div>
+    <?php endforeach; ?>
+  </section>
 <?php endif; ?>
 
 <div class="row g-3 mb-3">
@@ -211,7 +222,7 @@ $daysLeft = $round !== null ? (int) floor((strtotime((string) $round['due_on']) 
             <span class="fw-semibold d-block text-truncate"><?= e($w['title']) ?></span>
             <span class="small text-body-secondary"><?= e($w['owner_name']) ?> · <?= e($w['type_name']) ?> · <?= e(time_ago($w['status_changed_at'] ?? $w['created_at'])) ?></span>
           </span>
-          <?= ResearchLookup::statusBadge((string) $w['status']) ?>
+          <?= ResearchLookup::phaseBadge((int) $w['phase']) ?> <?= ResearchLookup::statusBadge((string) $w['status']) ?>
         </a>
       <?php endforeach; ?>
     </div>

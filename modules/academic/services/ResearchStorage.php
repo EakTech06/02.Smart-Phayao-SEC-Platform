@@ -89,13 +89,13 @@ final class ResearchStorage
     }
 
     /**
-     * บันทึกไฟล์ PDF ที่ระบบสร้าง (ไฟล์ที่ลงนามแล้ว) เป็นไฟล์ใหม่ ไม่เขียนทับไฟล์เดิม
-     * @param string $stem เช่น v2_s1, manual_v1_s4
+     * บันทึกไฟล์ PDF ที่ระบบสร้าง (ไฟล์ที่ลงนามแล้ว / ไฟล์ข้อเสนอแนะของผู้ตรวจ) เป็นไฟล์ใหม่ ไม่เขียนทับไฟล์เดิม
+     * @param string $stem เช่น v2_s1, manual_v1_s4, v3_a12 (ข้อเสนอแนะของผู้ใช้ 12)
      * @return array{storage_path: string, checksum_sha256: string, size_bytes: int}
      */
     public static function storeBytes(string $bytes, string $dirKey, string $stem): array
     {
-        if (preg_match('/^m?\d+$/', $dirKey) !== 1 || preg_match('/^[a-z_]*v\d+_s[1-4]$/', $stem) !== 1 || !str_starts_with(ltrim(substr($bytes, 0, 1024)), '%PDF-')) {
+        if (preg_match('/^m?\d+$/', $dirKey) !== 1 || preg_match('/^[a-z_]*v\d+_(s[1-4]|a\d+)$/', $stem) !== 1 || !str_starts_with(ltrim(substr($bytes, 0, 1024)), '%PDF-')) {
             throw new \InvalidArgumentException('Invalid signed file');
         }
         $dir = self::baseDir() . '/' . $dirKey;

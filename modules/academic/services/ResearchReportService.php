@@ -16,8 +16,8 @@ final class ResearchReportService
     public const RESEARCH_GROUPS = [
         'pending' => ['รอตรวจ/กำลังตรวจ', ['submitted', 'reviewing', 'resubmitted']],
         'revision' => ['ส่งกลับแก้ไข', ['revision']],
-        'signing' => ['ผ่านการตรวจ รอลงนาม', ['passed', 'sign_3', 'sign_4']],
-        'approved' => ['อนุมัติแล้ว', ['approved']],
+        'outline' => ['โครงร่างผ่าน (รอฉบับสมบูรณ์)', ['outline_passed']],
+        'approved' => ['ผ่านฉบับสมบูรณ์', ['approved']],
         'closed' => ['ไม่ผ่าน/ยกเลิก', ['failed', 'cancelled']],
     ];
 
@@ -79,8 +79,8 @@ final class ResearchReportService
 
         $disabilities = [];
         foreach ($db->fetchAll(
-            "SELECT d.disability_type, COUNT(*) AS n FROM research_work_disabilities d JOIN research_works w ON w.id = d.work_id
-             WHERE {$where} GROUP BY d.disability_type",
+            "SELECT w.disability_type, COUNT(*) AS n FROM research_works w
+             WHERE {$where} AND w.disability_type IS NOT NULL GROUP BY w.disability_type",
             $params
         ) as $r) {
             $disabilities[$r['disability_type']] = (int) $r['n'];
@@ -256,7 +256,7 @@ final class ResearchReportService
         foreach ($report['disabilities'] as $d) {
             $dis[] = [$d['label'], $d['research'], $d['media'], $d['research'] + $d['media']];
         }
-        $years = [...$head, ['จำนวนงานแยกตามปีการศึกษา'], ['ปีการศึกษา', 'งานวิจัยที่ส่ง', 'งานวิจัยที่อนุมัติ', 'สื่อนวัตกรรมที่ส่ง', 'สื่อที่เสร็จสมบูรณ์']];
+        $years = [...$head, ['จำนวนงานแยกตามปีการศึกษา'], ['ปีการศึกษา', 'งานวิจัยที่ส่ง', 'งานวิจัยที่ผ่านฉบับสมบูรณ์', 'สื่อนวัตกรรมที่ส่ง', 'สื่อที่เสร็จสมบูรณ์']];
         foreach ($report['years'] as $y) {
             $years[] = [$y['label'], $y['research'], $y['research_approved'], $y['media'], $y['media_completed']];
         }
@@ -280,15 +280,15 @@ final class ResearchReportService
 
         if ($withLists) {
             $filters = $f['raw'];
-            $list = [...$head, ['ที่', 'ชื่อเรื่อง', 'ผู้จัดทำ', 'ประเภท', 'ปีการศึกษา', 'ภาคเรียน', 'ประเภทความพิการ', 'สถานะ', 'ส่งเมื่อ']];
+            $list = [...$head, ['ที่', 'ชื่อเรื่อง', 'ผู้จัดทำ', 'ประเภท', 'ปีการศึกษา', 'ภาคเรียน', 'ประเภทความพิการ', 'รอบการส่ง', 'สถานะ', 'ผู้ตรวจ', 'ส่งเมื่อ']];
             $i = 0;
             foreach (ResearchService::list($filters, false, 2000) as $w) {
                 if ($w['status'] === 'draft') {
                     continue;
                 }
                 $list[] = [++$i, $w['title'], $w['owner_name'], $w['type_name'], $w['year_be'], (int) $w['semester'],
-                    implode(', ', array_map(static fn (string $k): string => StudentLookup::DISABILITY_TYPES[$k] ?? $k, $w['disabilities'])),
-                    ResearchLookup::statusLabel($w['status']), $w['submitted_at'] ? thai_date_numeric(substr((string) $w['submitted_at'], 0, 10)) : ''];
+                    ResearchLookup::disabilityText($w['disability_type'], $w['disabilities']), ResearchLookup::phaseLabel((int) $w['phase']),
+                    ResearchLookup::statusLabel($w['status']), $w['reviewer_name'] ?? '', $w['submitted_at'] ? thai_date_numeric(substr((string) $w['submitted_at'], 0, 10)) : ''];
             }
             $sheets['รายการงานวิจัย'] = $list;
             $list = [...$head, ['ที่', 'ชื่อสื่อนวัตกรรม', 'ผู้จัดทำ', 'ประเภท', 'ปีการศึกษา', 'ภาคเรียน', 'กลุ่มเป้าหมายตามแผน', 'ใช้จริง', 'กำหนดส่งรายงาน', 'สถานะ']];

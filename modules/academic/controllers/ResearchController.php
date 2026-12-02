@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Academic\Controllers;
 
 use Core\Audit;
+use Core\Auth;
 use Core\Controller;
 use Core\Exceptions\HttpException;
 use Core\Exceptions\ValidationException;
@@ -13,6 +14,8 @@ use Core\Session;
 use Core\Setting;
 use Core\XlsxWriter;
 use Modules\Academic\Services\InnovationService;
+use Modules\Academic\Services\ResearchAnnotationService;
+use Modules\Academic\Services\ResearchDeadlineService;
 use Modules\Academic\Services\ResearchLookup;
 use Modules\Academic\Services\ResearchReminderService;
 use Modules\Academic\Services\ResearchReportService;
@@ -47,8 +50,7 @@ final class ResearchController extends Controller
             'types' => ResearchService::types('research', false),
             'mediaTypes' => ResearchService::types('innovation', false),
             'years' => ResearchService::years(),
-            'round' => $filters['year_id'] > 0 && $filters['semester'] > 0
-                ? ResearchService::round('research', $filters['year_id'], $filters['semester']) : null,
+            'deadlines' => ResearchDeadlineService::alerts((int) Auth::id()),
         ]);
     }
 
@@ -133,14 +135,29 @@ final class ResearchController extends Controller
         $filters['q'] = mb_substr(trim((string) $this->request->query('q', '')), 0, 100);
         $status = (string) $this->request->query('status', '');
         $filters['status'] = isset(ResearchLookup::STATUSES[$status]) ? $status : '';
-        // ครูที่ไม่มีสิทธิ์ดูงานทั้งหมด เห็นรายการเฉพาะงานของตนเองเสมอ
-        $mine = $this->mineView(!self::canListAll()) || !self::canListAll();
+        $filters['phase'] = in_array((int) $this->request->query('phase', 0), [1, 2], true) ? (int) $this->request->query('phase') : 0;
+        $canAssigned = ResearchService::canReviewAssigned() || ResearchService::canReview();
+        $view = (string) $this->request->query('view', '');
+        if ($view === 'assigned' && $canAssigned) {
+            // งานที่ได้รับมอบหมายให้ตรวจ
+            $mine = false;
+            $filters['reviewer'] = (int) Auth::id();
+        } else {
+            // ครูที่ไม่มีสิทธิ์ดูงานทั้งหมด เห็นรายการเฉพาะงานของตนเองเสมอ
+            $mine = $this->mineView(!self::canListAll()) || !self::canListAll();
+            $view = $mine ? 'mine' : 'all';
+            $reviewer = (string) $this->request->query('reviewer', '');
+            $filters['reviewer'] = !$mine && ($reviewer === 'none' || (int) $reviewer > 0) ? ($reviewer === 'none' ? 'none' : (int) $reviewer) : '';
+        }
 
         return $this->view('academic::research/index', [
-            'title' => $mine ? 'งานวิจัยของฉัน' : 'งานวิจัยทั้งหมด',
+            'title' => match ($view) { 'assigned' => 'งานวิจัยที่ได้รับมอบหมายให้ตรวจ', 'mine' => 'งานวิจัยของฉัน', default => 'งานวิจัยทั้งหมด' },
             'works' => ResearchService::list($filters, $mine),
             'filters' => $filters,
             'mine' => $mine,
+            'view' => $view,
+            'canAssigned' => $canAssigned,
+            'reviewers' => ResearchService::canReview() || ResearchService::canReadAll() ? ResearchService::assignableReviewers() : [],
             'canListAll' => self::canListAll(),
             'types' => ResearchService::types('research', false),
             'years' => ResearchService::years(),
@@ -160,13 +177,14 @@ final class ResearchController extends Controller
     {
         $this->authorize(ResearchLookup::PERM_SUBMIT);
         $data = $this->validated(null);
-        $file = $this->uploadedFile('file') ?? throw new ValidationException(['file' => ['กรุณาแนบไฟล์งานวิจัย (PDF หรือ DOCX)']]);
+        $file = $this->uploadedFile('file') ?? throw new ValidationException(['file' => ['กรุณาแนบไฟล์โครงร่างงานวิจัย (PDF)']]);
         $submit = $this->request->input('action') === 'submit';
         $id = ResearchService::create($data, $file);
         if ($submit) {
-            Session::flash('success', 'บันทึกร่างแล้ว กำหนดตำแหน่งลายเซ็นทั้ง 4 ลำดับ แล้วลงนามลำดับที่ 1 เพื่อส่ง (ไฟล์ต้องเป็น PDF)');
+            ResearchService::submit(ResearchService::findOwned($id));
+            Session::flash('success', 'ส่งโครงร่างงานวิจัย (รอบที่ 1) เรียบร้อยแล้ว ผู้ตรวจจะได้รับการแจ้งเตือน');
 
-            return $this->redirect(ResearchService::link($id) . '/sign');
+            return $this->redirect(ResearchService::link($id));
         }
         Session::flash('success', 'บันทึกร่างงานวิจัยเรียบร้อยแล้ว');
 
@@ -182,13 +200,16 @@ final class ResearchController extends Controller
             'title' => $work['title'],
             'work' => $work,
             'isOwner' => $isOwner,
-            'canReview' => ResearchService::canReview(),
+            'canReview' => ResearchService::canReviewWork($work),
+            'canAssign' => ResearchService::canReview() && !$isOwner,
+            'canDelete' => ResearchService::canDelete($work),
+            'reviewers' => ResearchService::canReview() ? ResearchService::assignableReviewers() : [],
+            'canAnnotate' => ResearchAnnotationService::canAnnotate($work),
+            'annotations' => ResearchAnnotationService::forWork((int) $work['id']),
             'versions' => ResearchService::versions((int) $work['id']),
             'logs' => ResearchService::statusLogs((int) $work['id']),
             'threads' => ResearchService::comments((int) $work['id']),
             'round' => ResearchService::round('research', (int) $work['academic_year_id'], (int) $work['semester']),
-            'signing' => [\Modules\Academic\Services\SigningService::summary('research', (int) $work['id'])],
-            'awaiting' => ResearchService::awaitingOrder($work),
         ]);
     }
 
@@ -221,26 +242,93 @@ final class ResearchController extends Controller
         $note = mb_substr(trim((string) $this->request->input('note', '')), 0, 500);
         $no = ResearchService::addVersion($work, $file, $note !== '' ? $note : null);
         if ($this->request->input('submit') === '1') {
-            Session::flash('success', "อัปโหลดไฟล์เวอร์ชันที่ {$no} แล้ว ตรวจตำแหน่งลายเซ็น แล้วลงนามลำดับที่ 1 เพื่อส่ง");
+            $to = ResearchService::submit(ResearchService::findOwned((int) $work['id']));
+            Session::flash('success', "อัปโหลดไฟล์เวอร์ชันที่ {$no} และส่งแล้ว: " . ResearchLookup::statusLabel($to) . ' ผู้ตรวจจะได้รับการแจ้งเตือน');
 
-            return $this->redirect(ResearchService::link((int) $work['id']) . '/sign');
+            return $this->redirect(ResearchService::link((int) $work['id']));
         }
         Session::flash('success', "อัปโหลดไฟล์เวอร์ชันที่ {$no} เรียบร้อยแล้ว");
 
         return $this->redirect(ResearchService::link((int) $work['id']));
     }
 
-    /** ผู้ตรวจเปลี่ยนสถานะ */
-    public function review(string $id): Response
+    /** ครูส่งงานจากไฟล์ล่าสุด (โครงร่าง / ฉบับแก้ไข / ฉบับสมบูรณ์) */
+    public function submit(string $id): Response
+    {
+        $work = ResearchService::findOwned((int) $id);
+        $to = ResearchService::submit($work);
+        $after = ResearchService::findOwned((int) $id);
+        Session::flash('success', 'ส่งงานวิจัยแล้ว: ' . ResearchLookup::phaseLabel((int) $after['phase']) . ' · ' . ResearchLookup::statusLabel($to) . ' ผู้ตรวจจะได้รับการแจ้งเตือน');
+
+        return $this->redirect(ResearchService::link((int) $work['id']));
+    }
+
+    /** หัวหน้างานวิจัยฯ มอบหมาย/เปลี่ยน/ยกเลิกผู้ตรวจ */
+    public function assign(string $id): Response
     {
         $this->authorize(ResearchLookup::PERM_REVIEW);
         $work = ResearchService::findVisible((int) $id);
-        $to = (string) $this->request->input('to_status', '');
-        if (!isset(ResearchLookup::REVIEW_TRANSITIONS[$to])) {
+        $reviewer = (int) $this->request->input('reviewer_user_id', 0);
+        ResearchService::assign($work, $reviewer > 0 ? $reviewer : null);
+        Session::flash('success', $reviewer > 0 ? 'มอบหมายผู้ตรวจแล้ว และแจ้งผู้ตรวจแล้ว' : 'ยกเลิกการมอบหมายผู้ตรวจแล้ว');
+
+        return $this->redirect(ResearchService::link((int) $work['id']));
+    }
+
+    // ---------------------------------------------------------------- เขียนข้อเสนอแนะบน PDF
+
+    /** หน้าเขียนข้อเสนอแนะบนไฟล์ PDF ล่าสุด (ผู้ตรวจของงาน) */
+    public function annotate(string $id): Response
+    {
+        $work = ResearchService::findVisible((int) $id);
+        $version = ResearchService::currentVersion($work);
+        if (!ResearchAnnotationService::canAnnotate($work, $version)) {
+            Session::flash('error', 'เขียนข้อเสนอแนะได้เฉพาะผู้ตรวจของงานนี้ ระหว่างรอตรวจ และไฟล์ล่าสุดเป็น PDF');
+
+            return $this->redirect(ResearchService::link((int) $work['id']));
+        }
+
+        return $this->view('academic::research/annotate', [
+            'title' => 'เขียนข้อเสนอแนะบน PDF: ' . $work['title'],
+            'work' => $work,
+            'version' => $version,
+            'existing' => ResearchAnnotationService::mine((int) $version['id'], (int) Auth::id()),
+        ]);
+    }
+
+    public function annotationStore(string $id): Response
+    {
+        $work = ResearchService::findVisible((int) $id);
+        $saved = ResearchAnnotationService::save($work, (string) $this->request->input('data', ''), (string) $this->request->input('images', '[]'));
+        Session::flash('success', $saved === null
+            ? 'ลบข้อเสนอแนะบน PDF ของเวอร์ชันนี้แล้ว (ไม่มีการเขียน)'
+            : 'บันทึกข้อเสนอแนะบน PDF แล้ว (' . (int) $saved['item_count'] . ' รายการ) ครูเจ้าของงานเปิดดูและดาวน์โหลดได้ที่หน้างานวิจัย');
+
+        return $this->redirect(ResearchService::link((int) $work['id']) . '#annotations');
+    }
+
+    /** ไฟล์ PDF ที่มีข้อเสนอแนะ (ทุกคนที่ดูงานนี้ได้) */
+    public function annotationFile(string $id, string $aid): Response
+    {
+        $work = ResearchService::findVisible((int) $id);
+        $annotation = ResearchAnnotationService::find((int) $work['id'], (int) $aid);
+        $version = ResearchService::version((int) $work['id'], (int) $annotation['version_id']);
+        $content = ResearchStorage::read($annotation);
+        Audit::log('research.annotation_downloaded', 'academic', 'research_annotations', (int) $annotation['id'], null, ['work_id' => (int) $work['id']]);
+
+        return $this->pdfResponse($content, 'ข้อเสนอแนะ_v' . (int) $version['version_no'] . '_' . $version['original_name'], $this->request->query('inline', '') === '1');
+    }
+
+    /** ผู้ตรวจเปลี่ยนสถานะ */
+    public function review(string $id): Response
+    {
+        $work = ResearchService::findVisible((int) $id);
+        $result = (string) $this->request->input('to_status', '');
+        if (!isset(ResearchLookup::REVIEW_TRANSITIONS[$result])) {
             throw new ValidationException(['to_status' => ['กรุณาเลือกผลการตรวจ']]);
         }
         $note = mb_substr(trim((string) $this->request->input('note', '')), 0, 1000);
-        ResearchService::review($work, $to, $note !== '' ? $note : null);
+        $to = ResearchService::review($work, $result, $note !== '' ? $note : null);
         Session::flash('success', 'เปลี่ยนสถานะเป็น "' . ResearchLookup::statusLabel($to) . '" แล้ว และแจ้งครูเจ้าของงานแล้ว');
 
         return $this->redirect(ResearchService::link((int) $work['id']));
@@ -258,11 +346,12 @@ final class ResearchController extends Controller
 
     public function destroy(string $id): Response
     {
-        $work = ResearchService::findOwned((int) $id);
-        ResearchService::deleteDraft($work);
-        Session::flash('success', 'ลบร่าง "' . $work['title'] . '" แล้ว');
+        $work = ResearchService::findVisible((int) $id);
+        $reason = mb_substr(trim((string) $this->request->input('reason', '')), 0, 1000);
+        ResearchService::delete($work, $reason !== '' ? $reason : null);
+        Session::flash('success', 'ลบงานวิจัย "' . $work['title'] . '" แล้ว');
 
-        return $this->redirect('/academic/research/works?view=mine');
+        return $this->redirect('/academic/research/works' . (ResearchService::isOwner($work) ? '?view=mine' : ''));
     }
 
     public function commentStore(string $id): Response
@@ -289,12 +378,18 @@ final class ResearchController extends Controller
         $version = ResearchService::version((int) $work['id'], (int) $vid);
         $content = ResearchStorage::read($version);
         $inline = $this->request->query('inline', '') === '1' && $version['mime_type'] === 'application/pdf';
-        $name = (string) $version['original_name'];
-        $ascii = preg_replace('/[^A-Za-z0-9._-]/', '_', $name);
         Audit::log('research.file_downloaded', 'academic', 'research_versions', (int) $version['id'], null, ['work_id' => (int) $work['id']]);
 
+        return $this->pdfResponse($content, (string) $version['original_name'], $inline, (string) $version['mime_type']);
+    }
+
+    private function pdfResponse(string $content, string $name, bool $inline, string $mime = 'application/pdf'): Response
+    {
+        $ascii = preg_replace('/[^A-Za-z0-9._-]/', '_', $name);
+
         return new Response($content, 200, [
-            'Content-Type' => (string) $version['mime_type'],
+            'Content-Type' => $mime,
+            'Cache-Control' => 'private, no-store',
             'Content-Length' => (string) strlen($content),
             'Content-Disposition' => ($inline ? 'inline' : 'attachment') . "; filename=\"{$ascii}\"; filename*=UTF-8''" . rawurlencode($name),
             'Content-Security-Policy' => "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'self'",
@@ -349,12 +444,19 @@ final class ResearchController extends Controller
         if ($count < 1 || $count > 9999) {
             $errors['target_count'][] = 'จำนวนกลุ่มเป้าหมายต้องอยู่ระหว่าง 1 - 9999 คน';
         }
-        $disabilities = array_values(array_unique(array_filter(
-            array_map('strval', (array) $this->request->input('disabilities', [])),
-            static fn (string $d): bool => isset(StudentLookup::DISABILITY_TYPES[$d])
-        )));
-        if ($disabilities === []) {
-            $errors['disabilities'][] = 'กรุณาเลือกประเภทความพิการของกลุ่มเป้าหมายอย่างน้อย 1 ประเภท';
+        // ประเภทความพิการ 1 ประเภท · พิการซ้อน = เลือกประเภทย่อย 2 ประเภทขึ้นไป
+        $disability = (string) $this->request->input('disability_type', '');
+        $disabilities = [];
+        if (!isset(StudentLookup::DISABILITY_TYPES[$disability])) {
+            $errors['disability_type'][] = 'กรุณาเลือกประเภทความพิการของกลุ่มเป้าหมาย 1 ประเภท';
+        } elseif ($disability === ResearchLookup::MULTIPLE) {
+            $disabilities = array_values(array_unique(array_filter(
+                array_map('strval', (array) $this->request->input('disabilities', [])),
+                static fn (string $d): bool => isset(ResearchLookup::multipleSubtypes()[$d])
+            )));
+            if (count($disabilities) < ResearchLookup::MULTIPLE_MIN) {
+                $errors['disabilities'][] = 'บุคคลพิการซ้อน: กรุณาเลือกประเภทความพิการอย่างน้อย ' . ResearchLookup::MULTIPLE_MIN . ' ประเภท';
+            }
         }
         $keywords = self::keywords((string) ($v['keywords'] ?? ''));
         if (count($keywords) > ResearchLookup::MAX_KEYWORDS) {
@@ -371,6 +473,7 @@ final class ResearchController extends Controller
             'semester' => (int) $v['semester'],
             'target_count' => $count,
             'keywords' => $keywords !== [] ? implode(', ', $keywords) : null,
+            'disability_type' => $disability,
             'disabilities' => $disabilities,
         ];
     }

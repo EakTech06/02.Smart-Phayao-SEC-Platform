@@ -13,13 +13,16 @@ use Core\Rbac;
 use Modules\CoreAdmin\Services\NotificationService;
 
 /**
- * งานวิจัย: ส่งงาน ตรวจ ข้อเสนอแนะ เวอร์ชัน และประวัติสถานะ
+ * งานวิจัย: ภาคเรียนละ 1 เรื่อง ส่ง 2 รอบ (รอบที่ 1 โครงร่าง → รอบที่ 2 ฉบับสมบูรณ์) ไม่มีการลงนาม
  * - ครู (submit_own) เห็นรายละเอียด/ไฟล์ได้เฉพาะงานของตนเอง
- * - ผู้ที่มี read_all เห็นทุกงาน (ยกเว้นร่างของผู้อื่น) / review_all ตรวจและเปลี่ยนสถานะ
+ * - หัวหน้างานวิจัยฯ (review_all) เห็นทุกงาน มอบหมาย/เปลี่ยนผู้ตรวจ และตรวจเองได้
+ * - ผู้ตรวจ (review_assigned) เห็นและตรวจเฉพาะงานที่ได้รับมอบหมาย
+ * - read_all เห็นทุกงาน (ยกเว้นร่างของผู้อื่น)
  */
 final class ResearchService
 {
     public const OWNER_NAME_SQL = "COALESCE(NULLIF(TRIM(CONCAT(COALESCE(oe.title_name, ''), COALESCE(oe.first_name, ''), ' ', COALESCE(oe.last_name, ''))), ''), ou.username)";
+    private const REVIEWER_NAME_SQL = "COALESCE(NULLIF(TRIM(CONCAT(COALESCE(re.title_name, ''), COALESCE(re.first_name, ''), ' ', COALESCE(re.last_name, ''))), ''), ru.username)";
 
     // ---------------------------------------------------------------- สิทธิ์
 
@@ -33,14 +36,28 @@ final class ResearchService
         return Rbac::can(ResearchLookup::PERM_READ_ALL, $userId);
     }
 
+    /** หัวหน้างานวิจัยฯ: ตรวจทุกงาน และมอบหมายผู้ตรวจ (สื่อนวัตกรรมใช้สิทธิ์นี้ตรวจด้วย) */
     public static function canReview(?int $userId = null): bool
     {
         return Rbac::can(ResearchLookup::PERM_REVIEW, $userId);
     }
 
+    /** ผู้ตรวจที่ตรวจเฉพาะงานที่ได้รับมอบหมาย */
+    public static function canReviewAssigned(?int $userId = null): bool
+    {
+        return Rbac::can(ResearchLookup::PERM_REVIEW_ASSIGNED, $userId);
+    }
+
+    /** ลบงานได้: ผู้จัดทำ (ทุกสถานะ) หรือผู้ดูแลระบบ (manage_all) */
+    public static function canDelete(array $work, ?int $userId = null): bool
+    {
+        return self::isOwner($work, $userId) || Rbac::can(ResearchLookup::PERM_MANAGE, $userId);
+    }
+
     public static function canAccessModule(?int $userId = null): bool
     {
-        return Rbac::canAny([ResearchLookup::PERM_SUBMIT, ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW, ResearchLookup::PERM_MANAGE], $userId);
+        return Rbac::canAny([ResearchLookup::PERM_SUBMIT, ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW,
+            ResearchLookup::PERM_REVIEW_ASSIGNED, ResearchLookup::PERM_MANAGE], $userId);
     }
 
     public static function isOwner(array $work, ?int $userId = null): bool
@@ -48,15 +65,33 @@ final class ResearchService
         return (int) $work['owner_user_id'] === (int) ($userId ?? Auth::id());
     }
 
-    /** ดูรายละเอียดและไฟล์: เจ้าของ หรือผู้มี read_all/review_all (ร่างเห็นได้เฉพาะเจ้าของ) */
+    public static function isAssignedTo(array $work, ?int $userId = null): bool
+    {
+        return $work['reviewer_user_id'] !== null && (int) $work['reviewer_user_id'] === (int) ($userId ?? Auth::id());
+    }
+
+    /** ดูรายละเอียดและไฟล์: เจ้าของ / read_all / หัวหน้างานวิจัยฯ / ผู้ตรวจที่ได้รับมอบหมาย (ร่างเห็นได้เฉพาะเจ้าของ) */
     public static function canView(array $work, ?int $userId = null): bool
     {
         if (self::isOwner($work, $userId)) {
             return true;
         }
+        if ($work['status'] === 'draft') {
+            return false;
+        }
 
-        return $work['status'] !== 'draft'
-            && Rbac::canAny([ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW], $userId);
+        return Rbac::canAny([ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW], $userId)
+            || (self::isAssignedTo($work, $userId) && self::canReviewAssigned($userId));
+    }
+
+    /** ตรวจงานนี้ได้: หัวหน้างานวิจัยฯ ทุกงาน / ผู้ตรวจเฉพาะงานที่ได้รับมอบหมาย (ไม่ตรวจงานของตนเอง) */
+    public static function canReviewWork(array $work, ?int $userId = null): bool
+    {
+        if (self::isOwner($work, $userId) || $work['status'] === 'draft') {
+            return false;
+        }
+
+        return self::canReview($userId) || (self::isAssignedTo($work, $userId) && self::canReviewAssigned($userId));
     }
 
     /** ป้องกัน IDOR: ไม่มีสิทธิ์ = 404 เหมือนไม่พบ */
@@ -86,12 +121,14 @@ final class ResearchService
     {
         $work = Database::instance()->fetch(
             'SELECT w.*, t.name AS type_name, y.name AS year_name, y.year_be, ' . self::OWNER_NAME_SQL . ' AS owner_name,
-                    oe.position AS owner_position
+                    oe.position AS owner_position, ' . self::REVIEWER_NAME_SQL . ' AS reviewer_name
              FROM research_works w
              JOIN research_types t ON t.id = w.type_id
              JOIN academic_years y ON y.id = w.academic_year_id
              JOIN users ou ON ou.id = w.owner_user_id
              LEFT JOIN employees oe ON oe.id = ou.employee_id
+             LEFT JOIN users ru ON ru.id = w.reviewer_user_id
+             LEFT JOIN employees re ON re.id = ru.employee_id
              WHERE w.id = ? AND w.deleted_at IS NULL',
             [$id]
         );
@@ -102,7 +139,7 @@ final class ResearchService
         return $work;
     }
 
-    /** @return list<string> */
+    /** @return list<string> ประเภทย่อยของพิการซ้อน */
     public static function disabilitiesOf(int $workId): array
     {
         return array_column(Database::instance()->fetchAll(
@@ -113,7 +150,7 @@ final class ResearchService
 
     /**
      * รายการงาน ค้นหาจาก ชื่อเรื่อง ชื่อผู้จัดทำ คำสำคัญ และตัวกรอง
-     * @param array{q?: string, year_id?: int, semester?: int, type_id?: int, disability?: string, status?: string} $filters
+     * @param array{q?: string, year_id?: int, semester?: int, type_id?: int, disability?: string, status?: string, phase?: int, reviewer?: string|int} $filters
      */
     public static function list(array $filters, bool $mineOnly, int $limit = 500): array
     {
@@ -128,14 +165,17 @@ final class ResearchService
             $params[] = $filters['status'];
         }
         $rows = Database::instance()->fetchAll(
-            'SELECT w.id, w.title, w.status, w.semester, w.current_version, w.target_count, w.keywords, w.submitted_at,
-                    w.status_changed_at, w.created_at, w.updated_at, w.owner_user_id,
-                    t.name AS type_name, y.name AS year_name, y.year_be, ' . self::OWNER_NAME_SQL . ' AS owner_name
+            'SELECT w.id, w.title, w.status, w.semester, w.phase, w.current_version, w.target_count, w.keywords, w.submitted_at,
+                    w.status_changed_at, w.created_at, w.updated_at, w.owner_user_id, w.disability_type, w.reviewer_user_id,
+                    t.name AS type_name, y.name AS year_name, y.year_be, ' . self::OWNER_NAME_SQL . ' AS owner_name,
+                    ' . self::REVIEWER_NAME_SQL . ' AS reviewer_name
              FROM research_works w
              JOIN research_types t ON t.id = w.type_id
              JOIN academic_years y ON y.id = w.academic_year_id
              JOIN users ou ON ou.id = w.owner_user_id
              LEFT JOIN employees oe ON oe.id = ou.employee_id
+             LEFT JOIN users ru ON ru.id = w.reviewer_user_id
+             LEFT JOIN employees re ON re.id = ru.employee_id
              WHERE ' . implode(' AND ', $where) . '
              ORDER BY COALESCE(w.status_changed_at, w.created_at) DESC, w.id DESC
              LIMIT ' . max(1, min(2000, $limit)),
@@ -152,6 +192,7 @@ final class ResearchService
     /**
      * เงื่อนไขร่วมของรายการและแดชบอร์ด
      * mineOnly = งานของตนเอง (รวมร่าง) / ทั้งหมด = ไม่รวมร่างของผู้อื่น
+     * reviewer: '' = ทุกงาน, 'none' = ยังไม่มอบหมาย, เลขผู้ใช้ = งานที่มอบหมายให้ผู้ตรวจนั้น
      * @return array{0: list<string>, 1: list<mixed>}
      */
     public static function filterSql(array $filters, bool $mineOnly): array
@@ -165,15 +206,22 @@ final class ResearchService
             $where[] = "(w.status <> 'draft' OR w.owner_user_id = ?)";
             $params[] = Auth::id();
         }
-        foreach (['year_id' => 'w.academic_year_id', 'semester' => 'w.semester', 'type_id' => 'w.type_id'] as $key => $column) {
+        foreach (['year_id' => 'w.academic_year_id', 'semester' => 'w.semester', 'type_id' => 'w.type_id', 'phase' => 'w.phase'] as $key => $column) {
             if ((int) ($filters[$key] ?? 0) > 0) {
                 $where[] = "{$column} = ?";
                 $params[] = (int) $filters[$key];
             }
         }
         if (($filters['disability'] ?? '') !== '') {
-            $where[] = 'EXISTS (SELECT 1 FROM research_work_disabilities d WHERE d.work_id = w.id AND d.disability_type = ?)';
-            $params[] = $filters['disability'];
+            $where[] = '(w.disability_type = ? OR EXISTS (SELECT 1 FROM research_work_disabilities d WHERE d.work_id = w.id AND d.disability_type = ?))';
+            array_push($params, $filters['disability'], $filters['disability']);
+        }
+        $reviewer = (string) ($filters['reviewer'] ?? '');
+        if ($reviewer === 'none') {
+            $where[] = 'w.reviewer_user_id IS NULL';
+        } elseif ((int) $reviewer > 0) {
+            $where[] = 'w.reviewer_user_id = ?';
+            $params[] = (int) $reviewer;
         }
 
         return [$where, $params];
@@ -211,6 +259,13 @@ final class ResearchService
     {
         return Database::instance()->fetch('SELECT * FROM research_versions WHERE id = ? AND work_id = ?', [$versionId, $workId])
             ?? throw new HttpException(404);
+    }
+
+    public static function currentVersion(array $work): ?array
+    {
+        return (int) $work['current_version'] > 0
+            ? Database::instance()->fetch('SELECT * FROM research_versions WHERE work_id = ? AND version_no = ?', [(int) $work['id'], (int) $work['current_version']])
+            : null;
     }
 
     public static function statusLogs(int $workId): array
@@ -273,14 +328,37 @@ final class ResearchService
         );
     }
 
+    /** ผู้ตรวจที่มอบหมายได้ (ผู้ตรวจงานวิจัย + หัวหน้างานวิจัยฯ) @return list<array{id: int, name: string, is_head: bool}> */
+    public static function assignableReviewers(): array
+    {
+        $assigned = NotificationService::usersWithPermission(ResearchLookup::PERM_REVIEW_ASSIGNED);
+        $heads = NotificationService::usersWithPermission(ResearchLookup::PERM_REVIEW);
+        $ids = array_values(array_unique([...$assigned, ...$heads]));
+        if ($ids === []) {
+            return [];
+        }
+        $rows = Database::instance()->fetchAll(
+            "SELECT ou.id, " . self::OWNER_NAME_SQL . " AS name FROM users ou LEFT JOIN employees oe ON oe.id = ou.employee_id
+             WHERE ou.id IN (" . implode(',', array_fill(0, count($ids), '?')) . ") ORDER BY oe.first_name, ou.username",
+            $ids
+        );
+
+        return array_map(static fn (array $r): array => [
+            'id' => (int) $r['id'],
+            'name' => (string) $r['name'],
+            'is_head' => in_array((int) $r['id'], $heads, true),
+        ], $rows);
+    }
+
     // ---------------------------------------------------------------- บันทึก
 
     /**
-     * สร้างงานใหม่พร้อมไฟล์เวอร์ชันแรก
-     * @param array{title: string, type_id: int, academic_year_id: int, semester: int, target_count: int, keywords: ?string, disabilities: list<string>} $data
+     * สร้างงานใหม่พร้อมไฟล์โครงร่าง (เวอร์ชันแรก)
+     * @param array{title: string, type_id: int, academic_year_id: int, semester: int, target_count: int, keywords: ?string, disability_type: string, disabilities: list<string>} $data
      */
     public static function create(array $data, array $file): int
     {
+        self::assertOnePerTerm((int) Auth::id(), $data['academic_year_id'], $data['semester'], null);
         $db = Database::instance();
         $id = $db->transaction(static function (Database $db) use ($data, $file): int {
             $id = $db->insert('research_works', [
@@ -289,14 +367,16 @@ final class ResearchService
                 'type_id' => $data['type_id'],
                 'academic_year_id' => $data['academic_year_id'],
                 'semester' => $data['semester'],
+                'phase' => 1,
                 'target_count' => $data['target_count'],
+                'disability_type' => $data['disability_type'],
                 'keywords' => $data['keywords'],
                 'status' => 'draft',
                 'status_changed_at' => Database::now(),
             ]);
-            self::saveDisabilities($db, $id, $data['disabilities']);
+            self::saveDisabilities($db, $id, $data['disability_type'], $data['disabilities']);
             self::log($db, $id, null, 'draft', null, null);
-            self::storeVersion($db, $id, 1, $file, 'ฉบับแรก');
+            self::storeVersion($db, $id, 1, 1, $file, 'โครงร่าง ฉบับแรก');
 
             return $id;
         });
@@ -308,6 +388,12 @@ final class ResearchService
     public static function updateMeta(array $work, array $data): void
     {
         self::assertOwnerEditable($work);
+        if ($work['submitted_at'] !== null || $work['status'] !== 'draft') {
+            // ส่งแล้ว: ปีการศึกษา/ภาคเรียนเปลี่ยนไม่ได้ (นับเป็นงานของภาคเรียนเดิม)
+            $data['academic_year_id'] = (int) $work['academic_year_id'];
+            $data['semester'] = (int) $work['semester'];
+        }
+        self::assertOnePerTerm((int) $work['owner_user_id'], $data['academic_year_id'], $data['semester'], (int) $work['id']);
         $db = Database::instance();
         $db->transaction(static function (Database $db) use ($work, $data): void {
             $db->update('research_works', [
@@ -316,217 +402,192 @@ final class ResearchService
                 'academic_year_id' => $data['academic_year_id'],
                 'semester' => $data['semester'],
                 'target_count' => $data['target_count'],
+                'disability_type' => $data['disability_type'],
                 'keywords' => $data['keywords'],
             ], ['id' => (int) $work['id']]);
             $db->delete('research_work_disabilities', ['work_id' => (int) $work['id']]);
-            self::saveDisabilities($db, (int) $work['id'], $data['disabilities']);
+            self::saveDisabilities($db, (int) $work['id'], $data['disability_type'], $data['disabilities']);
         });
         Audit::log('research.updated', 'academic', 'research_works', (int) $work['id'],
-            array_intersect_key($work, array_flip(['title', 'type_id', 'academic_year_id', 'semester', 'target_count', 'keywords'])),
-            array_diff_key($data, ['disabilities' => true]));
+            array_intersect_key($work, array_flip(['title', 'type_id', 'academic_year_id', 'semester', 'target_count', 'disability_type', 'keywords', 'disabilities'])),
+            $data);
     }
 
-    /** อัปโหลดไฟล์ฉบับใหม่ (ไฟล์เดิมทุกเวอร์ชันเก็บไว้) */
+    /** ภาคเรียนละ 1 เรื่อง (ไม่นับงานที่ยกเลิก/ไม่ผ่าน) */
+    public static function assertOnePerTerm(int $ownerId, int $yearId, int $semester, ?int $exceptId): void
+    {
+        $other = Database::instance()->fetch(
+            "SELECT id, title FROM research_works WHERE owner_user_id = ? AND academic_year_id = ? AND semester = ?
+               AND deleted_at IS NULL AND status NOT IN ('cancelled', 'failed') AND id <> ? LIMIT 1",
+            [$ownerId, $yearId, $semester, $exceptId ?? 0]
+        );
+        if ($other !== null) {
+            throw new ValidationException(['semester' => ['ส่งงานวิจัยได้ภาคเรียนละ 1 เรื่อง ภาคเรียนนี้มีงาน "' . mb_strimwidth((string) $other['title'], 0, 80, '…') . '" แล้ว']]);
+        }
+    }
+
+    /** อัปโหลดไฟล์ฉบับใหม่ (ไฟล์เดิมทุกเวอร์ชันเก็บไว้) โครงร่างผ่านแล้ว = ไฟล์ฉบับสมบูรณ์ */
     public static function addVersion(array $work, array $file, ?string $note): int
     {
         self::assertOwnerEditable($work);
-        $no = Database::instance()->transaction(static function (Database $db) use ($work, $file, $note): int {
+        $phase = $work['status'] === 'outline_passed' ? 2 : (int) $work['phase'];
+        $no = Database::instance()->transaction(static function (Database $db) use ($work, $file, $note, $phase): int {
             // ล็อกแถวกันอัปโหลดพร้อมกันได้เลขเวอร์ชันซ้ำ
             $current = (int) $db->fetchColumn('SELECT current_version FROM research_works WHERE id = ? FOR UPDATE', [(int) $work['id']]);
-            self::storeVersion($db, (int) $work['id'], $current + 1, $file, $note);
+            self::storeVersion($db, (int) $work['id'], $current + 1, $phase, $file, $note);
 
             return $current + 1;
         });
-        Audit::log('research.version_uploaded', 'academic', 'research_works', (int) $work['id'], null, ['version' => $no]);
+        Audit::log('research.version_uploaded', 'academic', 'research_works', (int) $work['id'], null, ['version' => $no, 'phase' => $phase]);
 
         return $no;
     }
 
     /**
-     * ครูลงนามลำดับที่ 1 และส่งงาน: ร่าง → ส่งแล้ว / ส่งกลับแก้ไข → ส่งฉบับแก้ไขแล้ว (ต้องอัปโหลดไฟล์ใหม่หลังถูกส่งกลับ)
-     * ไฟล์ฉบับล่าสุดต้องเป็น PDF กำหนดตำแหน่งลายเซ็นครบ 4 ลำดับ และยืนยันรหัสผ่าน
+     * ครูส่งงาน (ไม่มีการลงนาม):
+     * ร่าง → ส่งโครงร่าง / ส่งกลับแก้ไข → ส่งฉบับแก้ไข (ต้องอัปโหลดไฟล์ใหม่) / โครงร่างผ่าน → ส่งฉบับสมบูรณ์ (ต้องอัปโหลดไฟล์ฉบับสมบูรณ์)
      */
-    public static function submit(array $work, string $password): string
+    public static function submit(array $work): string
     {
         if (!self::isOwner($work)) {
             throw new HttpException(403);
         }
         $from = (string) $work['status'];
+        $version = self::currentVersion($work);
+        if ($version === null) {
+            throw new ValidationException(['file' => ['กรุณาแนบไฟล์งานวิจัย (PDF) ก่อนส่ง']]);
+        }
+        if ($version['mime_type'] !== 'application/pdf') {
+            throw new ValidationException(['file' => ['ไฟล์ที่ส่งต้องเป็น PDF กรุณาอัปโหลดไฟล์ PDF ฉบับใหม่']]);
+        }
+        $extra = ['submitted_at' => $work['submitted_at'] ?? Database::now()];
+        $phase = (int) $work['phase'];
         if ($from === 'draft') {
             $to = 'submitted';
         } elseif ($from === 'revision') {
             $requestedAt = (int) Database::instance()->fetchColumn(
-                "SELECT version_no FROM research_status_logs WHERE work_id = ? AND to_status = 'revision' ORDER BY id DESC LIMIT 1",
+                "SELECT version_no FROM research_status_logs WHERE work_id = ? AND to_status = 'revision'
+                   AND (from_status IS NULL OR from_status <> 'revision') ORDER BY id DESC LIMIT 1",
                 [(int) $work['id']]
             );
             if ((int) $work['current_version'] <= $requestedAt) {
                 throw new ValidationException(['file' => ['กรุณาอัปโหลดไฟล์ฉบับแก้ไขก่อนส่ง']]);
             }
             $to = 'resubmitted';
+        } elseif ($from === 'outline_passed') {
+            if ((int) $version['phase'] !== 2) {
+                throw new ValidationException(['file' => ['กรุณาอัปโหลดไฟล์งานวิจัยฉบับสมบูรณ์ (PDF) ก่อนส่ง']]);
+            }
+            $to = 'submitted';
+            $phase = 2;
+            $extra['phase'] = 2;
         } else {
             throw new ValidationException(['status' => ['งานนี้ส่งแล้ว']]);
         }
-        if ((int) $work['current_version'] < 1) {
-            throw new ValidationException(['file' => ['กรุณาแนบไฟล์งานวิจัยก่อนส่ง']]);
-        }
-        $ctx = self::signContext($work);
-        SigningService::assertSubmittable($ctx);
-        SigningService::confirmPassword((int) Auth::id(), $password);
-        Database::instance()->transaction(static function () use ($work, $ctx, $to): void {
-            // ส่งใหม่: ลายเซ็นเดิมทั้งหมดถูกยกเลิก เริ่มลำดับที่ 1 ใหม่
-            SigningService::revokeAll('research', (int) $work['id'], (int) Auth::id(), 'ส่งเวอร์ชันที่ ' . (int) $work['current_version']);
-            SigningService::sign($ctx, 1, (int) Auth::id());
-            self::transition($work, $to, null, ['submitted_at' => $work['submitted_at'] ?? Database::now()]);
-        });
+        self::transition($work, $to, null, $extra);
 
-        $title = ($to === 'submitted' ? 'มีงานวิจัยส่งใหม่: ' : 'ส่งงานวิจัยฉบับแก้ไขแล้ว: ') . $work['title'];
-        $reviewers = array_diff(NotificationService::usersWithPermission(ResearchLookup::PERM_REVIEW), [(int) Auth::id()]);
-        NotificationService::notify($reviewers, ResearchLookup::NOTIFY_TYPE, $title,
-            'ผู้ส่ง: ' . ($work['owner_name'] ?? Auth::displayName()) . ' · เวอร์ชันที่ ' . (int) $work['current_version'],
+        $what = ResearchLookup::PHASE_SHORT[$phase];
+        $title = ($to === 'resubmitted' ? "ส่ง{$what}ฉบับแก้ไขแล้ว: " : "มีงานวิจัยส่ง{$what}: ") . $work['title'];
+        NotificationService::notify(self::reviewersToNotify($work), ResearchLookup::NOTIFY_TYPE, $title,
+            'ผู้ส่ง: ' . ($work['owner_name'] ?? Auth::displayName()) . ' · ' . ResearchLookup::phaseLabel($phase) . ' · เวอร์ชันที่ ' . (int) $work['current_version']
+                . ($work['reviewer_user_id'] === null ? ' · ยังไม่ได้มอบหมายผู้ตรวจ' : ''),
             self::link((int) $work['id']), true);
 
         return $to;
     }
 
-    // ---------------------------------------------------------------- ลงนาม 4 ลำดับ
-
-    /** บริบทเอกสารสำหรับ SigningService (ไฟล์ต้นฉบับ = เวอร์ชันล่าสุด) */
-    public static function signContext(array $work): array
+    /** ผู้ตรวจที่ได้รับมอบหมาย หรือหัวหน้างานวิจัยฯ (ยังไม่มอบหมาย) @return list<int> */
+    private static function reviewersToNotify(array $work): array
     {
-        $version = (int) $work['current_version'] > 0
-            ? Database::instance()->fetch('SELECT * FROM research_versions WHERE work_id = ? AND version_no = ?', [(int) $work['id'], (int) $work['current_version']])
-            : null;
-        if ($version === null) {
-            throw new ValidationException(['file' => ['ยังไม่มีไฟล์งานวิจัย']]);
-        }
+        $ids = $work['reviewer_user_id'] !== null
+            ? [(int) $work['reviewer_user_id']]
+            : NotificationService::usersWithPermission(ResearchLookup::PERM_REVIEW);
 
-        return [
-            'type' => 'research',
-            'id' => (int) $work['id'],
-            'owner_user_id' => (int) $work['owner_user_id'],
-            'owner_name' => (string) $work['owner_name'],
-            'title' => (string) $work['title'],
-            'year_be' => (string) $work['year_be'],
-            'status' => (string) $work['status'],
-            'status_label' => ResearchLookup::statusLabel((string) $work['status']),
-            'version' => $version,
-            'dir' => (string) $work['id'],
-            'stem' => 'v' . (int) $version['version_no'],
-            'base' => self::link((int) $work['id']),
-            'awaiting' => self::awaitingOrder($work),
-            'owner_editable' => in_array($work['status'], ResearchLookup::OWNER_EDITABLE, true),
-            'in_review' => in_array($work['status'], ResearchLookup::PENDING_REVIEW, true),
-        ];
+        return array_values(array_diff($ids, [(int) Auth::id(), (int) $work['owner_user_id']]));
     }
 
-    /** ลำดับที่รอลงนาม (null = ไม่อยู่ระหว่างลงนามลำดับ 2-4) */
-    public static function awaitingOrder(array $work): ?int
+    /** หัวหน้างานวิจัยฯ มอบหมาย/เปลี่ยน/ยกเลิกผู้ตรวจ (null = ยกเลิกการมอบหมาย กลับเข้าคิวหัวหน้า) */
+    public static function assign(array $work, ?int $reviewerId): void
     {
-        return ResearchLookup::AWAITING_SIGN[$work['status']] ?? null;
-    }
-
-    /** ลงนามลำดับ 2-4 ตามลำดับ (ยืนยันรหัสผ่าน) ลำดับที่ 4 = อนุมัติ ออกเลขที่เอกสาร + QR Code */
-    public static function signStep(array $work, int $order, string $password): string
-    {
-        if (self::awaitingOrder($work) !== $order) {
-            throw new ValidationException(['status' => ['เอกสารไม่ได้อยู่ระหว่างรอลงนามลำดับที่ ' . $order]]);
-        }
-        $ctx = self::signContext($work);
-        SigningService::assertCanSign($ctx, $order, (int) Auth::id());
-        SigningService::confirmPassword((int) Auth::id(), $password);
-        $to = ResearchLookup::AFTER_SIGN[$order];
-        $result = Database::instance()->transaction(static function () use ($work, $ctx, $order, $to): array {
-            $result = SigningService::sign($ctx, $order, (int) Auth::id());
-            self::transition($work, $to, 'ลงนามลำดับที่ ' . $order . ' (' . SigningLookup::ORDERS[$order] . ')');
-
-            return $result;
-        });
-        if ($to === 'approved') {
-            NotificationService::notify([(int) $work['owner_user_id']], ResearchLookup::NOTIFY_TYPE,
-                'งานวิจัยอนุมัติแล้ว (ลงนามครบ 4 ลำดับ): ' . mb_substr((string) $work['title'], 0, 120),
-                'เลขที่เอกสาร ' . ($result['document']['doc_no'] ?? ''), self::link((int) $work['id']), true);
-        } else {
-            self::notifyNextSigner($work, $order + 1);
-        }
-
-        return $to;
-    }
-
-    /** ผู้ลงนามลำดับที่รอ ส่งกลับแก้ไขพร้อมเหตุผล (ลายเซ็นเดิมถูกยกเลิก) */
-    public static function returnFromSigning(array $work, string $note): void
-    {
-        $order = self::awaitingOrder($work);
-        if ($order === null || !SigningLookup::canSignOrder($order, (int) $work['owner_user_id'], (int) Auth::id())) {
+        if (!self::canReview() || self::isOwner($work)) {
             throw new HttpException(403);
         }
-        if (trim($note) === '') {
-            throw new ValidationException(['note' => ['กรุณาระบุเหตุผลที่ส่งกลับแก้ไข']]);
+        if (in_array($work['status'], ['draft', 'cancelled', 'failed', 'approved'], true)) {
+            throw new ValidationException(['reviewer_user_id' => ['มอบหมายผู้ตรวจได้เฉพาะงานที่ส่งแล้วและยังตรวจไม่เสร็จ']]);
         }
-        $text = 'ผู้ลงนามลำดับที่ ' . $order . ' ส่งกลับแก้ไข: ' . $note;
-        Database::instance()->transaction(static function () use ($work, $text): void {
-            SigningService::revokeAll('research', (int) $work['id'], (int) Auth::id(), $text);
-            self::transition($work, 'revision', $text);
+        $current = $work['reviewer_user_id'] !== null ? (int) $work['reviewer_user_id'] : null;
+        if ($reviewerId === $current) {
+            return;
+        }
+        $reviewer = null;
+        if ($reviewerId !== null) {
+            foreach (self::assignableReviewers() as $r) {
+                if ($r['id'] === $reviewerId) {
+                    $reviewer = $r;
+                }
+            }
+            if ($reviewer === null) {
+                throw new ValidationException(['reviewer_user_id' => ['ผู้ใช้นี้ไม่ใช่ผู้ตรวจงานวิจัย']]);
+            }
+            if ($reviewerId === (int) $work['owner_user_id']) {
+                throw new ValidationException(['reviewer_user_id' => ['มอบหมายให้เจ้าของงานตรวจงานของตนเองไม่ได้']]);
+            }
+        }
+        $note = $reviewer !== null
+            ? ($current === null ? 'มอบหมายผู้ตรวจ: ' : 'เปลี่ยนผู้ตรวจเป็น: ') . $reviewer['name']
+            : 'ยกเลิกการมอบหมายผู้ตรวจ (' . ($work['reviewer_name'] ?? '-') . ')';
+        $db = Database::instance();
+        $db->transaction(static function (Database $db) use ($work, $reviewerId, $note): void {
+            $db->update('research_works', [
+                'reviewer_user_id' => $reviewerId,
+                'assigned_by' => $reviewerId !== null ? Auth::id() : null,
+                'assigned_at' => $reviewerId !== null ? Database::now() : null,
+            ], ['id' => (int) $work['id']]);
+            self::log($db, (int) $work['id'], (string) $work['status'], (string) $work['status'], (int) $work['current_version'] ?: null, $note);
         });
-        NotificationService::notify([(int) $work['owner_user_id']], ResearchLookup::NOTIFY_TYPE,
-            'งานวิจัยถูกส่งกลับแก้ไขระหว่างการลงนาม: ' . mb_substr((string) $work['title'], 0, 120), $text, self::link((int) $work['id']), true);
+        Audit::log('research.reviewer_assigned', 'academic', 'research_works', (int) $work['id'], ['reviewer_user_id' => $current], ['reviewer_user_id' => $reviewerId]);
+
+        $short = mb_substr((string) $work['title'], 0, 120);
+        if ($reviewerId !== null && $reviewerId !== (int) Auth::id()) {
+            NotificationService::notify([$reviewerId], ResearchLookup::NOTIFY_TYPE, 'คุณได้รับมอบหมายให้ตรวจงานวิจัย: ' . $short,
+                'ผู้จัดทำ: ' . $work['owner_name'] . ' · ' . ResearchLookup::phaseLabel((int) $work['phase']) . ' · มอบหมายโดย ' . Auth::displayName(),
+                self::link((int) $work['id']), true);
+        }
+        if ($current !== null && $current !== (int) Auth::id()) {
+            NotificationService::notify([$current], ResearchLookup::NOTIFY_TYPE, 'ยกเลิกการมอบหมายตรวจงานวิจัย: ' . $short, $note, self::link((int) $work['id']));
+        }
     }
 
-    /** ผู้ดูแล (manage_all) ยกเลิกการอนุมัติ: ลายเซ็นและเลขที่เอกสารถูกยกเลิก งานกลับเป็นส่งกลับแก้ไข */
-    public static function revokeApproval(array $work, string $reason): void
+    /** ผู้ตรวจบันทึกผลการตรวจ (pass = โครงร่างผ่าน / ผ่านฉบับสมบูรณ์ ตามรอบ) */
+    public static function review(array $work, string $result, ?string $note): string
     {
-        if (!Rbac::can(ResearchLookup::PERM_MANAGE)) {
-            throw new HttpException(403);
-        }
-        if (!in_array($work['status'], ['approved', ...array_keys(ResearchLookup::AWAITING_SIGN)], true)) {
-            throw new ValidationException(['reason' => ['ยกเลิกการอนุมัติได้เฉพาะงานที่ผ่านการตรวจหรืออนุมัติแล้ว']]);
-        }
-        if (trim($reason) === '') {
-            throw new ValidationException(['reason' => ['กรุณาระบุเหตุผลการยกเลิกการอนุมัติ']]);
-        }
-        $text = 'ผู้ดูแลยกเลิกการอนุมัติ: ' . $reason;
-        Database::instance()->transaction(static function () use ($work, $text): void {
-            SigningService::revokeAll('research', (int) $work['id'], (int) Auth::id(), $text);
-            self::transition($work, 'revision', $text);
-        });
-        Audit::log('research.approval_revoked', 'academic', 'research_works', (int) $work['id'], ['status' => $work['status']], ['reason' => $reason]);
-        NotificationService::notify([(int) $work['owner_user_id']], ResearchLookup::NOTIFY_TYPE,
-            'ยกเลิกการอนุมัติงานวิจัย: ' . mb_substr((string) $work['title'], 0, 120), $text, self::link((int) $work['id']), true);
-    }
-
-    private static function notifyNextSigner(array $work, int $order): void
-    {
-        NotificationService::notify(
-            array_diff(NotificationService::usersWithPermission(SigningLookup::PERMS[$order]), [(int) Auth::id()]),
-            ResearchLookup::NOTIFY_TYPE,
-            'งานวิจัยรอลงนามลำดับที่ ' . $order . ': ' . mb_substr((string) $work['title'], 0, 120),
-            'ผู้จัดทำ: ' . $work['owner_name'] . ' · ลงนามในฐานะ' . SigningLookup::ORDERS[$order],
-            self::link((int) $work['id']) . '/sign', true
-        );
-    }
-
-    /** ผู้ตรวจเปลี่ยนสถานะ */
-    public static function review(array $work, string $to, ?string $note): void
-    {
-        if (!self::canReview()) {
+        if (!self::canReviewWork($work)) {
             throw new HttpException(403);
         }
         $from = (string) $work['status'];
-        if (!in_array($from, ResearchLookup::REVIEW_TRANSITIONS[$to] ?? [], true)) {
-            throw new ValidationException(['to_status' => ['เปลี่ยนจากสถานะ "' . ResearchLookup::statusLabel($from) . '" เป็นสถานะนี้ไม่ได้']]);
+        if (!in_array($from, ResearchLookup::REVIEW_TRANSITIONS[$result] ?? [], true)) {
+            throw new ValidationException(['to_status' => ['เปลี่ยนจากสถานะ "' . ResearchLookup::statusLabel($from) . '" เป็นผลนี้ไม่ได้']]);
         }
-        if (in_array($to, ResearchLookup::NOTE_REQUIRED, true) && ($note === null || $note === '')) {
+        if (in_array($result, ResearchLookup::NOTE_REQUIRED, true) && ($note === null || $note === '')) {
             throw new ValidationException(['note' => ['กรุณาระบุเหตุผล/ข้อเสนอแนะ']]);
         }
-        if ($to === 'passed') {
-            SigningService::assertFirstSigned(self::signContext($work));
-        }
-        self::transition($work, $to, $note);
-        if ($to === 'passed') {
-            self::notifyNextSigner($work, 2);
-        }
+        $phase = (int) $work['phase'];
+        $to = $result === 'pass' ? ($phase === 1 ? 'outline_passed' : 'approved') : $result;
+        // หัวหน้าตรวจงานที่ยังไม่มอบหมายเอง = ผู้ตรวจของงานนี้
+        $extra = $work['reviewer_user_id'] === null ? ['reviewer_user_id' => Auth::id(), 'assigned_by' => Auth::id(), 'assigned_at' => Database::now()] : [];
+        self::transition($work, $to, $note, $extra);
+
+        $annotated = (int) Database::instance()->fetchColumn(
+            'SELECT COUNT(*) FROM research_annotations a JOIN research_versions v ON v.id = a.version_id WHERE a.work_id = ? AND v.version_no = ?',
+            [(int) $work['id'], (int) $work['current_version']]
+        );
+        $body = trim(($note ?? '') . ($annotated > 0 ? "\nมีไฟล์ PDF ข้อเสนอแนะจากผู้ตรวจ เปิดดูได้ที่หน้างานวิจัย" : ''));
+        $next = $to === 'outline_passed' ? ' · ส่งงานวิจัยฉบับสมบูรณ์ต่อได้' : '';
         NotificationService::notify([(int) $work['owner_user_id']], ResearchLookup::NOTIFY_TYPE,
-            'งานวิจัย "' . mb_substr((string) $work['title'], 0, 120) . '": ' . ResearchLookup::statusLabel($to),
-            $note, self::link((int) $work['id']), true);
+            'งานวิจัย "' . mb_substr((string) $work['title'], 0, 120) . '": ' . ResearchLookup::statusLabel($to) . $next,
+            $body !== '' ? $body : null, self::link((int) $work['id']), true);
+
+        return $to;
     }
 
     /** ครูยกเลิกงานของตนเอง */
@@ -540,26 +601,48 @@ final class ResearchService
         }
         self::transition($work, 'cancelled', $note);
         if ($work['status'] !== 'draft') {
-            NotificationService::notify(array_diff(NotificationService::usersWithPermission(ResearchLookup::PERM_REVIEW), [(int) Auth::id()]),
+            NotificationService::notify(self::reviewersToNotify($work),
                 ResearchLookup::NOTIFY_TYPE, 'ครูยกเลิกงานวิจัย: ' . $work['title'], $note, self::link((int) $work['id']));
         }
     }
 
-    /** ลบร่าง (ลบแบบกู้คืนได้: deleted_at ไฟล์ยังอยู่ครบ) */
-    public static function deleteDraft(array $work): void
+    /**
+     * ลบงาน (ลบแบบกู้คืนได้: ตั้ง deleted_at ไฟล์และประวัติยังอยู่ครบ)
+     * ผู้จัดทำลบงานของตนได้ทุกสถานะ ผู้ดูแลระบบลบงานใดก็ได้ งานที่เคยส่งแล้วต้องระบุเหตุผล
+     */
+    public static function delete(array $work, ?string $reason): void
     {
-        if (!self::isOwner($work) || !in_array($work['status'], ['draft', 'cancelled'], true) || $work['submitted_at'] !== null) {
-            throw new ValidationException(['status' => ['ลบได้เฉพาะร่างที่ยังไม่เคยส่ง']]);
+        if (!self::canDelete($work)) {
+            throw new HttpException(403);
         }
-        Database::instance()->update('research_works', ['deleted_at' => Database::now()], ['id' => (int) $work['id']]);
-        Audit::log('research.deleted', 'academic', 'research_works', (int) $work['id'], ['title' => $work['title']]);
+        $submitted = $work['submitted_at'] !== null;
+        if ($submitted && ($reason === null || trim($reason) === '')) {
+            throw new ValidationException(['reason' => ['กรุณาระบุเหตุผลที่ลบงานที่ส่งแล้ว']]);
+        }
+        $db = Database::instance();
+        if ($db->query('UPDATE research_works SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL', [Database::now(), (int) $work['id']])->rowCount() !== 1) {
+            throw new HttpException(404);
+        }
+        Audit::log('research.deleted', 'academic', 'research_works', (int) $work['id'],
+            ['title' => $work['title'], 'status' => $work['status'], 'owner_user_id' => (int) $work['owner_user_id']],
+            ['reason' => $reason]);
+        if (!$submitted) {
+            return;
+        }
+        $title = 'ลบงานวิจัย: ' . mb_substr((string) $work['title'], 0, 150);
+        $body = 'ลบโดย ' . Auth::displayName() . ' · เหตุผล: ' . $reason;
+        $notify = $work['status'] === 'cancelled' ? [] : self::reviewersToNotify($work);
+        if (!self::isOwner($work)) {
+            $notify[] = (int) $work['owner_user_id'];
+        }
+        NotificationService::notify(array_values(array_unique($notify)), ResearchLookup::NOTIFY_TYPE, $title, $body, '/academic/research/works');
     }
 
-    /** ข้อเสนอแนะ: ผู้ตรวจเปิดเรื่องใหม่ / เจ้าของและผู้ตรวจตอบกลับในเรื่องเดิม */
+    /** ข้อเสนอแนะ: ผู้ตรวจของงานเปิดเรื่องใหม่ / เจ้าของและผู้ตรวจตอบกลับในเรื่องเดิม */
     public static function addComment(array $work, string $body, ?int $parentId): void
     {
         $isOwner = self::isOwner($work);
-        $isReviewer = self::canReview();
+        $isReviewer = self::canReviewWork($work);
         $db = Database::instance();
         $parent = null;
         if ($parentId !== null) {
@@ -615,7 +698,9 @@ final class ResearchService
 
         $byStatus = array_fill_keys(array_keys(ResearchLookup::STATUSES), 0);
         foreach ($db->fetchAll("SELECT w.status, COUNT(*) AS n FROM research_works w WHERE {$sqlWhere} GROUP BY w.status", $params) as $r) {
-            $byStatus[$r['status']] = (int) $r['n'];
+            if (isset($byStatus[$r['status']])) {
+                $byStatus[$r['status']] = (int) $r['n'];
+            }
         }
         $drafts = $byStatus['draft'];
         if (!$mineOnly) {
@@ -633,10 +718,11 @@ final class ResearchService
         }
         $types = array_values(array_filter($types, static fn (array $t): bool => $t['active'] || $t['count'] > 0));
 
+        // นับตามประเภทความพิการหลัก (1 งาน = 1 ประเภท)
         $disabilities = array_fill_keys(array_keys(StudentLookup::DISABILITY_TYPES), 0);
         foreach ($db->fetchAll(
-            "SELECT d.disability_type, COUNT(*) AS n FROM research_work_disabilities d JOIN research_works w ON w.id = d.work_id
-             WHERE {$sqlWhere} AND w.status <> 'draft' GROUP BY d.disability_type",
+            "SELECT w.disability_type, COUNT(*) AS n FROM research_works w
+             WHERE {$sqlWhere} AND w.status <> 'draft' AND w.disability_type IS NOT NULL GROUP BY w.disability_type",
             $params
         ) as $r) {
             if (isset($disabilities[$r['disability_type']])) {
@@ -667,6 +753,21 @@ final class ResearchService
         ];
     }
 
+    /** งานที่รอผู้ใช้นี้ตรวจ / งานที่ยังไม่มอบหมายผู้ตรวจ (หัวหน้า) */
+    public static function reviewQueue(int $userId): array
+    {
+        $db = Database::instance();
+        $pending = "'" . implode("','", ResearchLookup::PENDING_REVIEW) . "'";
+        $mine = self::canReviewAssigned($userId) || self::canReview($userId)
+            ? (int) $db->fetchColumn("SELECT COUNT(*) FROM research_works WHERE deleted_at IS NULL AND reviewer_user_id = ? AND status IN ({$pending})", [$userId])
+            : 0;
+        $unassigned = self::canReview($userId)
+            ? (int) $db->fetchColumn("SELECT COUNT(*) FROM research_works WHERE deleted_at IS NULL AND reviewer_user_id IS NULL AND status IN ({$pending}) AND owner_user_id <> ?", [$userId])
+            : 0;
+
+        return ['mine' => $mine, 'unassigned' => $unassigned];
+    }
+
     // ---------------------------------------------------------------- ภายใน
 
     public static function link(int $workId): string
@@ -680,25 +781,30 @@ final class ResearchService
             throw new HttpException(403);
         }
         if (!in_array($work['status'], ResearchLookup::OWNER_EDITABLE, true)) {
-            throw new ValidationException(['status' => ['แก้ไขได้เฉพาะงานที่เป็นร่างหรือถูกส่งกลับแก้ไข']]);
+            throw new ValidationException(['status' => ['แก้ไขได้เฉพาะงานที่เป็นร่าง ถูกส่งกลับแก้ไข หรือโครงร่างผ่านแล้ว']]);
         }
     }
 
-    private static function saveDisabilities(Database $db, int $workId, array $types): void
+    /** พิการซ้อน: บันทึกประเภทย่อย (ประเภทอื่นไม่มีประเภทย่อย) */
+    private static function saveDisabilities(Database $db, int $workId, string $type, array $subtypes): void
     {
-        foreach (array_unique($types) as $type) {
-            if (isset(StudentLookup::DISABILITY_TYPES[$type])) {
-                $db->insert('research_work_disabilities', ['work_id' => $workId, 'disability_type' => $type]);
+        if ($type !== ResearchLookup::MULTIPLE) {
+            return;
+        }
+        foreach (array_unique($subtypes) as $sub) {
+            if (isset(ResearchLookup::multipleSubtypes()[$sub])) {
+                $db->insert('research_work_disabilities', ['work_id' => $workId, 'disability_type' => $sub]);
             }
         }
     }
 
-    private static function storeVersion(Database $db, int $workId, int $versionNo, array $file, ?string $note): void
+    private static function storeVersion(Database $db, int $workId, int $versionNo, int $phase, array $file, ?string $note): void
     {
-        $stored = ResearchStorage::store($file, (string) $workId, 'v' . $versionNo);
+        $stored = ResearchStorage::store($file, (string) $workId, 'v' . $versionNo, ['pdf']);
         $db->insert('research_versions', $stored + [
             'work_id' => $workId,
             'version_no' => $versionNo,
+            'phase' => $phase,
             'note' => $note !== null && $note !== '' ? mb_substr($note, 0, 500) : null,
             'uploaded_by' => Auth::id(),
         ]);
@@ -729,7 +835,7 @@ final class ResearchService
             $version = (int) $db->fetchColumn('SELECT current_version FROM research_works WHERE id = ?', [(int) $work['id']]);
             self::log($db, (int) $work['id'], $from, $to, $version ?: null, $note);
         });
-        Audit::log('research.status_changed', 'academic', 'research_works', (int) $work['id'], ['status' => $from], ['status' => $to, 'note' => $note]);
+        Audit::log('research.status_changed', 'academic', 'research_works', (int) $work['id'], ['status' => $from], ['status' => $to, 'note' => $note] + $extra);
     }
 
     private static function log(Database $db, int $workId, ?string $from, string $to, ?int $version, ?string $note): void

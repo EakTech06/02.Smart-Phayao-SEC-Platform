@@ -7,11 +7,14 @@ use Modules\Academic\Services\StudentLookup;
 /** @var array $filters */
 /** @var bool $mine */
 /** @var bool $canListAll */
+/** @var string $view mine | all | assigned */
+/** @var bool $canAssigned */
+/** @var list<array{id: int, name: string, is_head: bool}> $reviewers */
 /** @var array $types */
 /** @var array $years */
 
 $query = static fn (array $over = []): string => http_build_query(array_filter(
-    array_merge(['view' => $mine ? 'mine' : 'all'], $filters, $over),
+    array_merge(['view' => $view], $filters, $over),
     static fn ($v): bool => $v !== '' && $v !== null
 ));
 ?>
@@ -21,13 +24,18 @@ $query = static fn (array $over = []): string => http_build_query(array_filter(
       <li class="breadcrumb-item"><a href="<?= e(url('/academic/research')) ?>">งานวิจัยและพัฒนานวัตกรรม</a></li>
       <li class="breadcrumb-item active" aria-current="page">รายการงานวิจัย</li>
     </ol></nav>
-    <h1 class="h4 mb-0"><?= $mine ? 'งานวิจัยของฉัน' : 'งานวิจัยทั้งหมด' ?></h1>
+    <h1 class="h4 mb-0"><?= e(match ($view) { 'assigned' => 'งานวิจัยที่ได้รับมอบหมายให้ตรวจ', 'mine' => 'งานวิจัยของฉัน', default => 'งานวิจัยทั้งหมด' }) ?></h1>
   </div>
   <div class="d-flex flex-wrap gap-2">
-    <?php if ($canListAll): ?>
-      <div class="btn-group" role="group" aria-label="มุมมองข้อมูล">
-        <a href="<?= e(url('/academic/research/works?' . $query(['view' => 'all']))) ?>" class="btn btn-outline-primary<?= $mine ? '' : ' active' ?>">ทั้งหมด</a>
-        <a href="<?= e(url('/academic/research/works?' . $query(['view' => 'mine']))) ?>" class="btn btn-outline-primary<?= $mine ? ' active' : '' ?>">เฉพาะของฉัน</a>
+    <?php if ($canListAll || $canAssigned): ?>
+      <div class="btn-group flex-wrap" role="group" aria-label="มุมมองข้อมูล">
+        <?php if ($canListAll): ?>
+          <a href="<?= e(url('/academic/research/works?' . $query(['view' => 'all', 'reviewer' => '']))) ?>" class="btn btn-outline-primary<?= $view === 'all' ? ' active' : '' ?>">ทั้งหมด</a>
+        <?php endif; ?>
+        <?php if ($canAssigned): ?>
+          <a href="<?= e(url('/academic/research/works?' . $query(['view' => 'assigned', 'reviewer' => '']))) ?>" class="btn btn-outline-primary<?= $view === 'assigned' ? ' active' : '' ?>">ที่ได้รับมอบหมายให้ตรวจ</a>
+        <?php endif; ?>
+        <a href="<?= e(url('/academic/research/works?' . $query(['view' => 'mine', 'reviewer' => '']))) ?>" class="btn btn-outline-primary<?= $view === 'mine' ? ' active' : '' ?>">เฉพาะของฉัน</a>
       </div>
     <?php endif; ?>
     <?php if (can(ResearchLookup::PERM_SUBMIT)): ?>
@@ -37,7 +45,7 @@ $query = static fn (array $over = []): string => http_build_query(array_filter(
 </div>
 
 <form method="get" action="<?= e(url('/academic/research/works')) ?>" class="card shadow-sm mb-3">
-  <input type="hidden" name="view" value="<?= $mine ? 'mine' : 'all' ?>">
+  <input type="hidden" name="view" value="<?= e($view) ?>">
   <div class="card-body row g-2 align-items-end">
     <div class="col-12 col-lg-4">
       <label class="form-label" for="f-q">ค้นหา</label>
@@ -88,9 +96,30 @@ $query = static fn (array $over = []): string => http_build_query(array_filter(
         <?php endforeach; ?>
       </select>
     </div>
+    <div class="col-6 col-md-3 col-lg-2">
+      <label class="form-label" for="f-phase">รอบการส่ง</label>
+      <select id="f-phase" name="phase" class="form-select">
+        <option value="">ทุกรอบ</option>
+        <?php foreach (ResearchLookup::PHASE_SHORT as $k => $label): ?>
+          <option value="<?= $k ?>"<?= ($filters['phase'] ?? 0) === $k ? ' selected' : '' ?>><?= e($label) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <?php if ($view === 'all' && $reviewers !== []): ?>
+      <div class="col-6 col-md-3 col-lg-2">
+        <label class="form-label" for="f-reviewer">ผู้ตรวจ</label>
+        <select id="f-reviewer" name="reviewer" class="form-select">
+          <option value="">ทุกคน</option>
+          <option value="none"<?= ($filters['reviewer'] ?? '') === 'none' ? ' selected' : '' ?>>ยังไม่มอบหมาย</option>
+          <?php foreach ($reviewers as $r): ?>
+            <option value="<?= $r['id'] ?>"<?= ($filters['reviewer'] ?? '') === $r['id'] ? ' selected' : '' ?>><?= e($r['name']) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+    <?php endif; ?>
     <div class="col-12 col-lg-4 d-flex gap-2">
       <button type="submit" class="btn btn-primary flex-grow-1"><i class="bi bi-search me-1"></i>ค้นหา</button>
-      <a href="<?= e(url('/academic/research/works?view=' . ($mine ? 'mine' : 'all'))) ?>" class="btn btn-outline-secondary" title="ล้างตัวกรอง" aria-label="ล้างตัวกรอง"><i class="bi bi-x-lg"></i></a>
+      <a href="<?= e(url('/academic/research/works?view=' . $view)) ?>" class="btn btn-outline-secondary" title="ล้างตัวกรอง" aria-label="ล้างตัวกรอง"><i class="bi bi-x-lg"></i></a>
     </div>
   </div>
 </form>
@@ -118,14 +147,15 @@ $query = static fn (array $over = []): string => http_build_query(array_filter(
               <td class="min-w-0">
                 <a href="<?= e(url('/academic/research/works/' . (int) $w['id'])) ?>" class="fw-semibold"><?= e($w['title']) ?></a>
                 <div class="small text-body-secondary">
-                  <?= e(implode(', ', array_map(static fn (string $d): string => StudentLookup::DISABILITY_TYPES[$d] ?? $d, $w['disabilities']))) ?>
+                  <?= e(ResearchLookup::disabilityText($w['disability_type'], $w['disabilities'])) ?>
                   · <?= number_format((int) $w['target_count']) ?> คน · v<?= (int) $w['current_version'] ?>
+                  <?php if (!$mine && $w['status'] !== 'draft'): ?> · ผู้ตรวจ: <?= $w['reviewer_name'] !== null ? e($w['reviewer_name']) : '<span class="text-warning-emphasis">ยังไม่มอบหมาย</span>' ?><?php endif; ?>
                 </div>
               </td>
               <?php if (!$mine): ?><td><?= e($w['owner_name']) ?></td><?php endif; ?>
               <td class="small"><?= e($w['type_name']) ?></td>
               <td class="small text-nowrap"><?= e((string) $w['year_be']) ?>/<?= (int) $w['semester'] ?></td>
-              <td><?= ResearchLookup::statusBadge((string) $w['status']) ?></td>
+              <td><div class="mb-1"><?= ResearchLookup::phaseBadge((int) $w['phase']) ?></div><?= ResearchLookup::statusBadge((string) $w['status']) ?></td>
               <td class="small text-nowrap text-body-secondary"><?= e(time_ago($w['status_changed_at'] ?? $w['created_at'])) ?></td>
             </tr>
           <?php endforeach; ?>

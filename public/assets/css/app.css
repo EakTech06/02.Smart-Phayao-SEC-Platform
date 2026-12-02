@@ -36,12 +36,24 @@
 /* ช่องวันที่ พ.ศ. (assets/js/thai-date.js) */
 .thai-date { position: relative; flex-wrap: nowrap; }
 .thai-date-pop { top: 100%; left: 0; width: 17.5rem; margin-top: 2px; z-index: 1060; }
-.thai-date-pop.thai-date-up { top: auto; bottom: 100%; margin-top: 0; margin-bottom: 2px; }
+.thai-date-pop.thai-date-floating { position: fixed; margin: 0; } /* ตำแหน่งจริงตั้งใน thai-date.js */
 .thai-date-year { max-width: 5.75rem; }
 .thai-date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
 .thai-date-dow { font-size: .75rem; font-weight: 600; color: var(--bs-secondary-color); padding: .15rem 0; }
 .thai-date-day { padding: .2rem 0; font-size: .85rem; }
 .thai-date input.thai-date-bad { border-color: var(--bs-danger); }
+
+/* ---------- งานวิจัย: ผู้ตรวจเขียนข้อเสนอแนะบน PDF ---------- */
+.annot-toolbar { position: sticky; top: .5rem; z-index: 5; }
+.annot-wrap { display: flex; justify-content: center; overflow-x: auto; padding-bottom: 1rem; }
+.annot-stage { position: relative; max-width: 100%; box-shadow: 0 2px 12px rgba(0, 0, 0, .18); background: #fff; }
+.annot-stage canvas { display: block; }
+.annot-ink { position: absolute; inset: 0; touch-action: none; cursor: crosshair; }
+.annot-stage[data-tool="hand"] .annot-ink { touch-action: auto; pointer-events: none; }
+.annot-stage[data-tool="text"] .annot-ink { cursor: text; }
+.annot-stage[data-tool="eraser"] .annot-ink { cursor: not-allowed; }
+.annot-swatch { width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid var(--bs-body-bg); background: var(--swatch); box-shadow: 0 0 0 1px var(--bs-border-color); padding: 0; }
+.annot-swatch.active { box-shadow: 0 0 0 2px var(--bs-body-bg), 0 0 0 4px var(--swatch); }
 
 /* ---------- ลงนามเอกสาร: กรอบลายเซ็นบน PDF ---------- */
 .sign-stage { position: relative; max-width: 100%; box-shadow: 0 2px 12px rgba(0, 0, 0, .18); background: #fff; }

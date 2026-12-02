@@ -60,6 +60,11 @@ final class ResearchSettingsService
         if ($data['opens_on'] !== null && $data['opens_on'] > $data['due_on']) {
             throw new ValidationException(['due_on' => ['วันครบกำหนดต้องไม่ก่อนวันเปิดรับ']]);
         }
+        // งานวิจัย: กำหนดส่งโครงร่าง (รอบที่ 1) ต้องอยู่ระหว่างวันเปิดรับและกำหนดส่งฉบับสมบูรณ์ (รอบที่ 2)
+        $outline = $kind === 'research' ? ($data['outline_due_on'] ?? null) : null;
+        if ($outline !== null && ($outline > $data['due_on'] || ($data['opens_on'] !== null && $outline < $data['opens_on']))) {
+            throw new ValidationException(['outline_due_on' => ['กำหนดส่งโครงร่างต้องอยู่ระหว่างวันเปิดรับและกำหนดส่งฉบับสมบูรณ์']]);
+        }
         $dup = $db->fetchColumn(
             'SELECT id FROM research_rounds WHERE kind = ? AND academic_year_id = ? AND semester = ? AND id <> ?',
             [$kind, $yearId, $semester, $id ?? 0]
@@ -73,6 +78,7 @@ final class ResearchSettingsService
             'semester' => $semester,
             'title' => trim((string) $data['title']),
             'opens_on' => $data['opens_on'],
+            'outline_due_on' => $outline,
             'due_on' => $data['due_on'],
             'is_active' => !empty($data['is_active']) ? 1 : 0,
         ];
@@ -87,7 +93,10 @@ final class ResearchSettingsService
             $db->update('research_rounds', $row, ['id' => $id]);
             // เลื่อนวันครบกำหนด: เริ่มนับการแจ้งเตือนใหม่ตามวันใหม่
             if ($old['due_on'] !== $row['due_on']) {
-                $db->delete('research_round_alerts', ['round_id' => $id]);
+                $db->query("DELETE FROM research_round_alerts WHERE round_id = ? AND alert_key NOT LIKE 'o\\_%'", [$id]);
+            }
+            if ($old['outline_due_on'] !== $row['outline_due_on']) {
+                $db->query("DELETE FROM research_round_alerts WHERE round_id = ? AND alert_key LIKE 'o\\_%'", [$id]);
             }
         });
         Audit::log('research.round_updated', 'academic', 'research_rounds', $id, array_intersect_key($old, $row), $row);

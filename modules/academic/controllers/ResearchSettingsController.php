@@ -96,6 +96,27 @@ final class ResearchSettingsController extends Controller
         return $this->redirect(self::BACK . '#innovation-settings');
     }
 
+    /** วันที่แจ้งเตือนล่วงหน้าก่อนครบกำหนดส่ง (งานวิจัย คู่มือสื่อ และรายงานการใช้สื่อ) */
+    public function remindersUpdate(): Response
+    {
+        $days = ResearchLookup::parseRemindDays((string) $this->request->input('remind_days', ''));
+        if ($days === null) {
+            throw new ValidationException(['remind_days' => [sprintf('ใส่จำนวนวันเป็นตัวเลข 1 - %d คั่นด้วยจุลภาค ไม่เกิน %d ค่า เช่น 7, 3, 1',
+                ResearchLookup::REMIND_MAX_DAY, ResearchLookup::REMIND_MAX_COUNT)]]);
+        }
+        $old = ResearchLookup::remindDays();
+        Database::instance()->query(
+            "INSERT INTO settings (setting_group, setting_key, setting_value, value_type, description, updated_by)
+             VALUES ('research', ?, ?, 'string', 'แจ้งเตือนล่วงหน้ากี่วันก่อนครบกำหนดส่ง (คั่นด้วยจุลภาค)', ?)
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by), updated_at = NOW()",
+            [ResearchLookup::REMIND_SETTING, implode(',', $days), Auth::id()]
+        );
+        Audit::log('settings.updated', 'academic', 'settings', ResearchLookup::REMIND_SETTING, ['value' => $old], ['value' => $days]);
+        Session::flash('success', 'บันทึกการแจ้งเตือนล่วงหน้า ' . implode(' / ', $days) . ' วันก่อนครบกำหนดแล้ว');
+
+        return $this->redirect(self::BACK . '#reminder-settings');
+    }
+
     private function typeData(): array
     {
         $v = $this->validate(['name' => 'required|max:150', 'sort_order' => 'nullable|integer'], ['name' => 'ชื่อประเภท', 'sort_order' => 'ลำดับ']);
@@ -112,11 +133,15 @@ final class ResearchSettingsController extends Controller
             'semester' => 'required|in:1,2',
             'title' => 'required|max:200',
             'opens_on' => 'nullable|date',
+            'outline_due_on' => 'nullable|date',
             'due_on' => 'required|date',
         ], [
             'kind' => 'ประเภทงาน', 'academic_year_id' => 'ปีการศึกษา', 'semester' => 'ภาคเรียน',
-            'title' => 'ชื่อรอบ', 'opens_on' => 'วันเปิดรับ', 'due_on' => 'วันครบกำหนดส่ง',
+            'title' => 'ชื่อรอบ', 'opens_on' => 'วันเปิดรับ', 'outline_due_on' => 'กำหนดส่งโครงร่าง', 'due_on' => 'วันครบกำหนดส่ง',
         ]);
+        foreach (['opens_on', 'outline_due_on'] as $k) {
+            $v[$k] = ($v[$k] ?? '') !== '' ? $v[$k] : null;
+        }
         $v['is_active'] = $this->request->input('is_active') === '1';
         if (!in_array((int) $v['academic_year_id'], array_map('intval', array_column(ResearchService::years(), 'id')), true)) {
             throw new ValidationException(['academic_year_id' => ['ปีการศึกษาไม่ถูกต้อง']]);

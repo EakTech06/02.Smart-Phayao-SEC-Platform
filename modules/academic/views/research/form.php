@@ -19,9 +19,12 @@ $val = static function (string $key, mixed $default = '') use ($oldInput, $work)
 
     return (string) ($work[$key] ?? $default);
 };
+$selectedType = $val('disability_type');
 $selectedDisabilities = isset($oldInput['disabilities']) && is_array($oldInput['disabilities'])
     ? array_map('strval', $oldInput['disabilities'])
     : ($work['disabilities'] ?? []);
+// ส่งแล้ว: ปีการศึกษา/ภาคเรียนเปลี่ยนไม่ได้
+$termLocked = $isEdit && ($work['submitted_at'] !== null || $work['status'] !== 'draft');
 $field = static function (string $name): array {
     $err = error_for($name);
 
@@ -42,6 +45,7 @@ $action = $isEdit ? url('/academic/research/works/' . (int) $work['id']) : url('
 <form method="post" action="<?= e($action) ?>" enctype="multipart/form-data" class="card shadow-sm mb-4">
   <?= csrf_field() ?>
   <?php if ($isEdit): ?><input type="hidden" name="_method" value="PUT"><?php endif; ?>
+  <?php if ($termLocked): ?><input type="hidden" name="academic_year_id" value="<?= (int) $work['academic_year_id'] ?>"><input type="hidden" name="semester" value="<?= (int) $work['semester'] ?>"><?php endif; ?>
   <div class="card-body row g-3">
     <?php if ($e = error_for('status')): ?><div class="col-12"><div class="alert alert-danger mb-0"><?= e($e) ?></div></div><?php endif; ?>
     <div class="col-12">
@@ -64,7 +68,7 @@ $action = $isEdit ? url('/academic/research/works/' . (int) $work['id']) : url('
     <div class="col-6 col-md-3">
       <?php [$cls, $msg] = $field('academic_year_id'); ?>
       <label class="form-label fw-semibold" for="r-year">ปีการศึกษา <span class="text-danger">*</span></label>
-      <select id="r-year" name="academic_year_id" required class="form-select<?= $cls ?>">
+      <select id="r-year" name="academic_year_id" required class="form-select<?= $cls ?>"<?= $termLocked ? ' disabled' : '' ?>>
         <?php foreach ($years as $y): ?>
           <option value="<?= (int) $y['id'] ?>"<?= $val('academic_year_id', (string) $currentYearId) === (string) $y['id'] ? ' selected' : '' ?>><?= e($y['name']) ?></option>
         <?php endforeach; ?>
@@ -74,26 +78,41 @@ $action = $isEdit ? url('/academic/research/works/' . (int) $work['id']) : url('
     <div class="col-6 col-md-3">
       <?php [$cls, $msg] = $field('semester'); ?>
       <label class="form-label fw-semibold" for="r-semester">ภาคเรียน <span class="text-danger">*</span></label>
-      <select id="r-semester" name="semester" required class="form-select<?= $cls ?>">
+      <select id="r-semester" name="semester" required class="form-select<?= $cls ?>"<?= $termLocked ? ' disabled' : '' ?>>
         <?php foreach (ResearchLookup::SEMESTERS as $k => $label): ?>
           <option value="<?= $k ?>"<?= $val('semester', '1') === (string) $k ? ' selected' : '' ?>><?= e($label) ?></option>
         <?php endforeach; ?>
       </select>
       <?= $msg ?>
+      <div class="form-text">ภาคเรียนละ 1 เรื่อง (ปีการศึกษาละ 2 เรื่อง)</div>
     </div>
 
-    <fieldset class="col-12">
-      <?php [$cls, $msg] = $field('disabilities'); ?>
-      <legend class="form-label fw-semibold fs-6 mb-1">ประเภทความพิการของกลุ่มเป้าหมาย <span class="text-danger">*</span> <span class="fw-normal small text-body-secondary">(เลือกได้หลายประเภท)</span></legend>
-      <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-1">
+    <div class="col-md-8 col-lg-6">
+      <?php [$cls, $msg] = $field('disability_type'); ?>
+      <label class="form-label fw-semibold" for="f-disability-type">ประเภทความพิการของกลุ่มเป้าหมาย <span class="text-danger">*</span> <span class="fw-normal small text-body-secondary">(เลือก 1 ประเภท)</span></label>
+      <select class="form-select<?= $cls ?>" name="disability_type" id="f-disability-type" required data-disability-type>
+        <option value="">— เลือกประเภทความพิการ —</option>
         <?php foreach (StudentLookup::DISABILITY_TYPES as $k => $label): ?>
-          <div class="col"><div class="form-check">
-            <input class="form-check-input<?= $cls ?>" type="checkbox" name="disabilities[]" value="<?= e($k) ?>" id="r-dis-<?= e($k) ?>"<?= in_array($k, $selectedDisabilities, true) ? ' checked' : '' ?>>
-            <label class="form-check-label" for="r-dis-<?= e($k) ?>"><?= e($label) ?></label>
-          </div></div>
+          <option value="<?= e($k) ?>"<?= $selectedType === $k ? ' selected' : '' ?>><?= e($label) ?></option>
         <?php endforeach; ?>
-      </div>
+      </select>
       <?= $msg ?>
+    </div>
+
+    <fieldset class="col-12" data-disability-multiple<?= $selectedType === ResearchLookup::MULTIPLE ? '' : ' hidden' ?>>
+      <?php [$cls, $msg] = $field('disabilities'); ?>
+      <div class="border rounded-3 p-3 bg-body-tertiary">
+        <legend class="form-label fw-semibold fs-6 mb-1">บุคคลพิการซ้อน: ประกอบด้วยความพิการประเภทใด <span class="text-danger">*</span> <span class="fw-normal small text-body-secondary">(เลือกอย่างน้อย <?= ResearchLookup::MULTIPLE_MIN ?> ประเภท)</span></legend>
+        <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-1">
+          <?php foreach (ResearchLookup::multipleSubtypes() as $k => $label): ?>
+            <div class="col"><div class="form-check">
+              <input class="form-check-input<?= $cls ?>" type="checkbox" name="disabilities[]" value="<?= e($k) ?>" id="r-sub-<?= e($k) ?>"<?= in_array($k, $selectedDisabilities, true) ? ' checked' : '' ?>>
+              <label class="form-check-label" for="r-sub-<?= e($k) ?>"><?= e(str_replace('บกพร่อง', '', $label)) ?></label>
+            </div></div>
+          <?php endforeach; ?>
+        </div>
+        <?= $msg ?>
+      </div>
     </fieldset>
 
     <div class="col-6 col-md-3">
@@ -118,9 +137,9 @@ $action = $isEdit ? url('/academic/research/works/' . (int) $work['id']) : url('
             ระบบเก็บข้อมูลกลุ่มเป้าหมายเป็นจำนวนเท่านั้น</div>
         </div>
         <?php [$cls, $msg] = $field('file'); ?>
-        <label class="form-label fw-semibold" for="r-file">ไฟล์งานวิจัย <span class="text-danger">*</span></label>
-        <input type="file" id="r-file" name="file" required accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="form-control<?= $cls ?>" aria-describedby="r-file-hint">
-        <div class="form-text" id="r-file-hint">PDF หรือ DOCX ขนาดไม่เกิน <?= $maxMb ?> MB (ใช้งานได้ทั้งคอมพิวเตอร์และมือถือ)</div>
+        <label class="form-label fw-semibold" for="r-file">ไฟล์โครงร่างงานวิจัย (รอบที่ 1) <span class="text-danger">*</span></label>
+        <input type="file" id="r-file" name="file" required accept=".pdf,application/pdf" class="form-control<?= $cls ?>" aria-describedby="r-file-hint" data-max-bytes="<?= ResearchLookup::MAX_BYTES ?>">
+        <div class="form-text" id="r-file-hint">เฉพาะไฟล์ PDF ขนาดไม่เกิน <?= $maxMb ?> MB (ใช้งานได้ทั้งคอมพิวเตอร์และมือถือ) · ส่ง 2 รอบ: โครงร่าง → ผ่านแล้วส่งฉบับสมบูรณ์</div>
         <?= $msg ?>
       </div>
     <?php endif; ?>
@@ -131,7 +150,8 @@ $action = $isEdit ? url('/academic/research/works/' . (int) $work['id']) : url('
       <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>บันทึก</button>
     <?php else: ?>
       <button type="submit" name="action" value="draft" class="btn btn-outline-primary"><i class="bi bi-save me-1"></i>บันทึกร่าง</button>
-      <button type="submit" name="action" value="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i>ส่งงาน</button>
+      <button type="submit" name="action" value="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i>ส่งโครงร่าง</button>
     <?php endif; ?>
   </div>
 </form>
+<script src="<?= e(asset('js/research-form.js')) ?>" defer></script>

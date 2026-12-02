@@ -254,7 +254,8 @@ WHERE r.code = 'teacher';
 INSERT INTO permissions (code, module, resource, action, scope, description) VALUES
 ('academic.research.submit_own', 'academic', 'research', 'submit', 'own', 'ส่งงานวิจัย/สื่อนวัตกรรมของตนเอง ดูได้เฉพาะงานของตน'),
 ('academic.research.read_all',   'academic', 'research', 'read',   'all', 'ดูรายละเอียดและไฟล์งานวิจัย/สื่อนวัตกรรมทั้งหมด และรายงาน'),
-('academic.research.review_all', 'academic', 'research', 'review', 'all', 'ตรวจงานวิจัย/สื่อนวัตกรรม ให้ข้อเสนอแนะ และเปลี่ยนสถานะ'),
+('academic.research.review_all', 'academic', 'research', 'review', 'all', 'หัวหน้างานวิจัยฯ: มอบหมายผู้ตรวจ ตรวจงานวิจัย/สื่อนวัตกรรมทั้งหมด ให้ข้อเสนอแนะ และเปลี่ยนสถานะ'),
+('academic.research.review_assigned', 'academic', 'research', 'review', 'assigned', 'ตรวจงานวิจัยที่หัวหน้างานวิจัยฯ มอบหมาย: เขียนข้อเสนอแนะบน PDF และเปลี่ยนสถานะ'),
 ('academic.research.manage_all', 'academic', 'research', 'manage', 'all', 'จัดการประเภทงานวิจัย ประเภทสื่อนวัตกรรม และรอบการส่ง'),
 ('academic.research.sign_2', 'academic', 'research', 'sign_2', 'all', 'ลงนามลำดับที่ 2 (หัวหน้างานวิจัยและพัฒนานวัตกรรม) ในงานวิจัย/สื่อนวัตกรรม'),
 ('academic.research.sign_3', 'academic', 'research', 'sign_3', 'all', 'ลงนามลำดับที่ 3 (หัวหน้าฝ่ายบริหารวิชาการ) ในงานวิจัย/สื่อนวัตกรรม'),
@@ -264,7 +265,8 @@ ON DUPLICATE KEY UPDATE description = VALUES(description);
 INSERT INTO roles (code, name_th, description, level, is_system) VALUES
 ('research_head',   'หัวหน้างานวิจัยและพัฒนานวัตกรรม', 'ผู้ตรวจงานวิจัย/สื่อนวัตกรรม: ตรวจ ให้ข้อเสนอแนะ เปลี่ยนสถานะ (ลงนามลำดับที่ 2)', 6, 1),
 ('academic_head',   'หัวหน้าฝ่ายบริหารวิชาการ', 'ดูภาพรวมและรายงานงานวิจัย/สื่อนวัตกรรม (ลงนามลำดับที่ 3)', 5, 1),
-('academic_deputy', 'รองผู้อำนวยการฝ่ายบริหารวิชาการ', 'ดูภาพรวมและรายงานงานวิจัย/สื่อนวัตกรรม (ลงนามลำดับที่ 4 อนุมัติขั้นสุดท้าย)', 4, 1)
+('academic_deputy', 'รองผู้อำนวยการฝ่ายบริหารวิชาการ', 'ดูภาพรวมและรายงานงานวิจัย/สื่อนวัตกรรม (ลงนามลำดับที่ 4 อนุมัติขั้นสุดท้าย)', 4, 1),
+('research_reviewer', 'ผู้ตรวจงานวิจัย', 'ตรวจงานวิจัยที่หัวหน้างานวิจัยและพัฒนานวัตกรรมมอบหมาย', 7, 1)
 ON DUPLICATE KEY UPDATE name_th = VALUES(name_th), description = VALUES(description);
 
 -- สิทธิ์พื้นฐานเหมือนผู้ใช้ทั่วไป (ใช้บทบาทใหม่บทบาทเดียวก็เข้าใช้งานได้)
@@ -295,6 +297,15 @@ INSERT IGNORE INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'academic.research.read_all'
 WHERE r.code IN ('research_head', 'academic_head', 'academic_deputy', 'director');
 
+-- ผู้ตรวจงานวิจัย: ตรวจเฉพาะงานที่หัวหน้างานวิจัยฯ มอบหมาย
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN (
+  'core.dashboard.view','core.users.read_own','core.users.update_own','core.employees.read_own','core.employees.update_own',
+  'core.files.read_own','core.files.upload_own','core.notifications.read_own','core.calendar.read_all',
+  'core.service_rooms.read_all','core.pdpa.request_own',
+  'academic.research.submit_own','academic.research.review_assigned')
+WHERE r.code = 'research_reviewer';
+
 -- ลงนาม 4 ลำดับ: ลำดับ 1 = ครูเจ้าของงาน, 2-4 ตามบทบาท
 INSERT IGNORE INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'academic.research.sign_2' WHERE r.code = 'research_head';
@@ -313,5 +324,6 @@ ON DUPLICATE KEY UPDATE sort_order = sort_order;
 
 -- สื่อนวัตกรรม: กำหนดส่งรายงานการใช้สื่อ (วันหลังวันสิ้นสุดการใช้สื่อตามแผน) ผู้ดูแลแก้ไขได้ในหน้าตั้งค่างานวิจัย/นวัตกรรม
 INSERT INTO settings (setting_group, setting_key, setting_value, value_type, description) VALUES
-('research', 'research.innovation_report_due_days', '30', 'integer', 'ส่งรายงานการใช้สื่อนวัตกรรมภายใน (วัน) หลังวันสิ้นสุดการใช้สื่อตามแผน')
+('research', 'research.innovation_report_due_days', '30', 'integer', 'ส่งรายงานการใช้สื่อนวัตกรรมภายใน (วัน) หลังวันสิ้นสุดการใช้สื่อตามแผน'),
+('research', 'research.remind_days', '7,3,1', 'string', 'แจ้งเตือนล่วงหน้ากี่วันก่อนครบกำหนดส่ง (คั่นด้วยจุลภาค)')
 ON DUPLICATE KEY UPDATE description = VALUES(description);

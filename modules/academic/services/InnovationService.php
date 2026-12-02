@@ -35,6 +35,12 @@ final class InnovationService
             || ($media['status'] !== 'draft' && Rbac::canAny([ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW], $userId));
     }
 
+    /** ลบได้: ผู้จัดทำ (ทุกสถานะ) หรือผู้ดูแลระบบ (manage_all) */
+    public static function canDelete(array $media, ?int $userId = null): bool
+    {
+        return self::isOwner($media, $userId) || Rbac::can(ResearchLookup::PERM_MANAGE, $userId);
+    }
+
     public static function findVisible(int $id): array
     {
         $media = self::find($id);
@@ -532,13 +538,32 @@ final class InnovationService
         }
     }
 
-    public static function deleteDraft(array $media): void
+    /** ลบแบบกู้คืนได้ (deleted_at): ผู้จัดทำทุกสถานะ หรือผู้ดูแลระบบ งานที่เคยส่งแล้วต้องระบุเหตุผล */
+    public static function delete(array $media, ?string $reason): void
     {
-        if (!self::isOwner($media) || !in_array($media['status'], ['draft', 'cancelled'], true) || $media['submitted_at'] !== null) {
-            throw new ValidationException(['status' => ['ลบได้เฉพาะร่างที่ยังไม่เคยส่ง']]);
+        if (!self::canDelete($media)) {
+            throw new HttpException(403);
         }
-        Database::instance()->update('innovation_media', ['deleted_at' => Database::now()], ['id' => (int) $media['id']]);
-        Audit::log('innovation.deleted', 'academic', 'innovation_media', (int) $media['id'], ['title' => $media['title']]);
+        $submitted = $media['submitted_at'] !== null;
+        if ($submitted && ($reason === null || trim($reason) === '')) {
+            throw new ValidationException(['reason' => ['กรุณาระบุเหตุผลที่ลบงานที่ส่งแล้ว']]);
+        }
+        $db = Database::instance();
+        if ($db->query('UPDATE innovation_media SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL', [Database::now(), (int) $media['id']])->rowCount() !== 1) {
+            throw new HttpException(404);
+        }
+        Audit::log('innovation.deleted', 'academic', 'innovation_media', (int) $media['id'],
+            ['title' => $media['title'], 'status' => $media['status'], 'owner_user_id' => (int) $media['owner_user_id']],
+            ['reason' => $reason]);
+        if (!$submitted) {
+            return;
+        }
+        $title = 'ลบสื่อนวัตกรรม: ' . mb_substr((string) $media['title'], 0, 150);
+        $body = 'ลบโดย ' . Auth::displayName() . ' · เหตุผล: ' . $reason;
+        $notify = $media['status'] === 'cancelled' ? [] : NotificationService::usersWithPermission(ResearchLookup::PERM_REVIEW);
+        $notify[] = (int) $media['owner_user_id'];
+        $notify = array_diff(array_unique($notify), [(int) Auth::id()]);
+        NotificationService::notify(array_values($notify), ResearchLookup::NOTIFY_TYPE, $title, $body, '/academic/innovation/media');
     }
 
     public static function addComment(array $media, string $body, ?int $parentId): void

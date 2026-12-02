@@ -71,26 +71,48 @@ $firstError = $errs !== [] ? (string) (array_values($errs)[0][0] ?? '') : '';
         <button type="submit" class="btn btn-primary">บันทึก</button>
       </div>
     </div>
-    <div class="col-12 col-md form-text mb-1">กำหนดวันส่งรายงานของแต่ละสื่อเมื่อคู่มือได้รับอนุมัติ (สื่อที่อนุมัติไปแล้วใช้วันเดิม) · แจ้งเตือนครูเมื่อถึงวันสิ้นสุดการใช้สื่อ ก่อนครบกำหนด <?= e(implode('/', ResearchLookup::REMIND_DAYS)) ?> วัน และเมื่อเลยกำหนด (แจ้งผู้ตรวจด้วย)</div>
+    <div class="col-12 col-md form-text mb-1">กำหนดวันส่งรายงานของแต่ละสื่อเมื่อคู่มือได้รับอนุมัติ (สื่อที่อนุมัติไปแล้วใช้วันเดิม) · แจ้งเตือนครูเมื่อถึงวันสิ้นสุดการใช้สื่อ ก่อนครบกำหนด <?= e(implode('/', ResearchLookup::remindDays())) ?> วัน และเมื่อเลยกำหนด (แจ้งผู้ตรวจด้วย)</div>
+  </div>
+</form>
+
+<form method="post" action="<?= e(url('/academic/research/settings/reminders')) ?>" class="card shadow-sm mb-3" id="reminder-settings">
+  <?= csrf_field() ?><input type="hidden" name="_method" value="PUT">
+  <div class="card-header fw-semibold"><i class="bi bi-bell me-1"></i>การแจ้งเตือนก่อนครบกำหนด</div>
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-12 col-md-5 col-lg-4">
+      <label class="form-label small" for="remind-days">แจ้งเตือนล่วงหน้า (วันก่อนครบกำหนด)</label>
+      <div class="input-group has-validation">
+        <input type="text" id="remind-days" name="remind_days" required inputmode="numeric" maxlength="30" placeholder="เช่น 7, 3, 1"
+               class="form-control<?= error_for('remind_days') ? ' is-invalid' : '' ?>" value="<?= e(old('remind_days', implode(', ', ResearchLookup::remindDays()))) ?>">
+        <span class="input-group-text">วัน</span>
+        <button type="submit" class="btn btn-primary">บันทึก</button>
+        <?php if ($err = error_for('remind_days')): ?><div class="invalid-feedback"><?= e($err) ?></div><?php endif; ?>
+      </div>
+    </div>
+    <div class="col-12 col-md form-text mb-1">
+      ใส่ได้ <?= ResearchLookup::REMIND_MAX_COUNT ?> ค่า คั่นด้วยจุลภาค (1 - <?= ResearchLookup::REMIND_MAX_DAY ?> วัน) ใช้กับกำหนดส่งงานวิจัย คู่มือสื่อนวัตกรรม และรายงานการใช้สื่อ
+      · แจ้งผ่านกระดิ่ง อีเมล และ Telegram ระดับละครั้ง · เมื่อเลยกำหนดแจ้งครูที่ยังไม่ส่งและผู้ตรวจเสมอ
+    </div>
   </div>
 </form>
 
 <div class="card shadow-sm mb-4" id="rounds">
   <div class="card-header fw-semibold"><i class="bi bi-calendar-range me-1"></i>รอบและกำหนดการส่ง</div>
   <div class="card-body small text-body-secondary pb-0">
-    ระบบแจ้งเตือนครูที่ยังไม่ส่งงานล่วงหน้า <?= e(implode(' / ', ResearchLookup::REMIND_DAYS)) ?> วันก่อนครบกำหนด และเมื่อเลยกำหนด (แจ้งผู้ตรวจด้วย) ผ่านกระดิ่งและอีเมล
+    งานวิจัยภาคเรียนละ 1 เรื่อง ส่ง 2 รอบ: กำหนดส่ง<strong>โครงร่าง</strong> (รอบที่ 1) และ<strong>ฉบับสมบูรณ์</strong> (รอบที่ 2) · สื่อนวัตกรรมใช้วันครบกำหนดส่งคู่มือ<br>
+    ระบบแจ้งเตือนครูที่ยังไม่ส่งงานล่วงหน้า <?= e(implode(' / ', ResearchLookup::remindDays())) ?> วันก่อนครบกำหนด และเมื่อเลยกำหนด (แจ้งผู้ตรวจด้วย) ผ่านกระดิ่งและอีเมล
   </div>
   <div class="table-responsive">
     <table class="table align-middle mb-0">
       <thead><tr>
         <th scope="col">ประเภทงาน</th><th scope="col">ปีการศึกษา</th><th scope="col">ภาคเรียน</th><th scope="col">ชื่อรอบ</th>
-        <th scope="col">วันเปิดรับ</th><th scope="col">ครบกำหนดส่ง</th><th scope="col">ใช้งาน</th><th scope="col"><span class="visually-hidden">จัดการ</span></th>
+        <th scope="col">วันเปิดรับ</th><th scope="col">ส่งโครงร่าง <span class="fw-normal">(งานวิจัย)</span></th><th scope="col">ครบกำหนดส่ง <span class="fw-normal">(ฉบับสมบูรณ์/คู่มือ)</span></th><th scope="col">ใช้งาน</th><th scope="col"><span class="visually-hidden">จัดการ</span></th>
       </tr></thead>
       <tbody>
         <?php foreach ($rounds as $r): ?>
           <?php $fid = 'round-' . (int) $r['id']; ?>
           <tr>
-            <td>
+            <td style="min-width: 7.5rem">
               <form method="post" action="<?= e(url('/academic/research/settings/rounds/' . (int) $r['id'])) ?>" id="<?= e($fid) ?>">
                 <?= csrf_field() ?><input type="hidden" name="_method" value="PUT">
               </form>
@@ -100,15 +122,16 @@ $firstError = $errs !== [] ? (string) (array_values($errs)[0][0] ?? '') : '';
                 <?php endforeach; ?>
               </select>
             </td>
-            <td><select name="academic_year_id" form="<?= e($fid) ?>" class="form-select form-select-sm" aria-label="ปีการศึกษา">
+            <td style="min-width: 5.5rem"><select name="academic_year_id" form="<?= e($fid) ?>" class="form-select form-select-sm" aria-label="ปีการศึกษา">
               <?php foreach ($years as $y): ?><option value="<?= (int) $y['id'] ?>"<?= (int) $y['id'] === (int) $r['academic_year_id'] ? ' selected' : '' ?>><?= e((string) $y['year_be']) ?></option><?php endforeach; ?>
             </select></td>
-            <td><select name="semester" form="<?= e($fid) ?>" class="form-select form-select-sm" aria-label="ภาคเรียน">
+            <td style="min-width: 4rem"><select name="semester" form="<?= e($fid) ?>" class="form-select form-select-sm" aria-label="ภาคเรียน">
               <?php foreach (ResearchLookup::SEMESTERS as $k => $label): ?><option value="<?= $k ?>"<?= (int) $r['semester'] === $k ? ' selected' : '' ?>><?= $k ?></option><?php endforeach; ?>
             </select></td>
-            <td><input type="text" name="title" form="<?= e($fid) ?>" maxlength="200" required class="form-control form-control-sm" value="<?= e($r['title']) ?>" aria-label="ชื่อรอบ"></td>
-            <td><input type="date" name="opens_on" form="<?= e($fid) ?>" class="form-control form-control-sm" value="<?= e((string) $r['opens_on']) ?>" aria-label="วันเปิดรับ"></td>
-            <td><input type="date" name="due_on" form="<?= e($fid) ?>" required class="form-control form-control-sm" value="<?= e((string) $r['due_on']) ?>" aria-label="ครบกำหนดส่ง"></td>
+            <td style="min-width: 13rem"><input type="text" name="title" form="<?= e($fid) ?>" maxlength="200" required class="form-control form-control-sm" value="<?= e($r['title']) ?>" aria-label="ชื่อรอบ"></td>
+            <td style="min-width: 9.5rem"><input type="date" name="opens_on" form="<?= e($fid) ?>" class="form-control form-control-sm" value="<?= e((string) $r['opens_on']) ?>" aria-label="วันเปิดรับ"></td>
+            <td style="min-width: 9.5rem"><input type="date" name="outline_due_on" form="<?= e($fid) ?>" class="form-control form-control-sm" value="<?= e((string) $r['outline_due_on']) ?>" aria-label="กำหนดส่งโครงร่าง (งานวิจัย)"<?= $r['kind'] === 'research' ? '' : ' disabled' ?>></td>
+            <td style="min-width: 9.5rem"><input type="date" name="due_on" form="<?= e($fid) ?>" required class="form-control form-control-sm" value="<?= e((string) $r['due_on']) ?>" aria-label="ครบกำหนดส่ง"></td>
             <td><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" name="is_active" value="1" form="<?= e($fid) ?>"<?= $r['is_active'] ? ' checked' : '' ?> aria-label="ใช้งาน"></div></td>
             <td class="text-nowrap">
               <button type="submit" form="<?= e($fid) ?>" class="btn btn-sm btn-outline-primary">บันทึก</button>
@@ -120,7 +143,7 @@ $firstError = $errs !== [] ? (string) (array_values($errs)[0][0] ?? '') : '';
           </tr>
         <?php endforeach; ?>
         <?php if ($rounds === []): ?>
-          <tr><td colspan="8" class="text-center text-body-secondary py-3">ยังไม่มีรอบการส่ง</td></tr>
+          <tr><td colspan="9" class="text-center text-body-secondary py-3">ยังไม่มีรอบการส่ง</td></tr>
         <?php endif; ?>
       </tbody>
     </table>
@@ -137,11 +160,13 @@ $firstError = $errs !== [] ? (string) (array_values($errs)[0][0] ?? '') : '';
         </select></div>
       <div class="col-6 col-md-1"><label class="form-label small" for="nr-sem">ภาคเรียน</label>
         <select id="nr-sem" name="semester" class="form-select form-select-sm"><option value="1">1</option><option value="2">2</option></select></div>
-      <div class="col-6 col-md-3"><label class="form-label small" for="nr-title">ชื่อรอบ</label>
+      <div class="col-12 col-md-3"><label class="form-label small" for="nr-title">ชื่อรอบ</label>
         <input type="text" id="nr-title" name="title" maxlength="200" required class="form-control form-control-sm" placeholder="เช่น ส่งงานวิจัย ภาคเรียนที่ 1/2569"></div>
       <div class="col-6 col-md-2"><label class="form-label small" for="nr-open">วันเปิดรับ</label>
         <input type="date" id="nr-open" name="opens_on" class="form-control form-control-sm"></div>
-      <div class="col-6 col-md-2"><label class="form-label small" for="nr-due">ครบกำหนดส่ง</label>
+      <div class="col-6 col-md-2"><label class="form-label small" for="nr-outline">ส่งโครงร่าง (งานวิจัย)</label>
+        <input type="date" id="nr-outline" name="outline_due_on" class="form-control form-control-sm"></div>
+      <div class="col-6 col-md-2"><label class="form-label small" for="nr-due">ครบกำหนดส่ง (ฉบับสมบูรณ์/คู่มือ)</label>
         <input type="date" id="nr-due" name="due_on" required class="form-control form-control-sm"></div>
       <div class="col-12"><button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>เพิ่มรอบ</button></div>
     </div>

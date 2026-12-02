@@ -71,6 +71,7 @@ final class InnovationController extends Controller
             'title' => $media['title'],
             'media' => $media,
             'isOwner' => InnovationService::isOwner($media),
+            'canDelete' => InnovationService::canDelete($media),
             'canReview' => ResearchService::canReview(),
             'versions' => InnovationService::versions((int) $media['id']),
             'logs' => InnovationService::statusLogs((int) $media['id']),
@@ -177,11 +178,12 @@ final class InnovationController extends Controller
 
     public function destroy(string $id): Response
     {
-        $media = InnovationService::findOwned((int) $id);
-        InnovationService::deleteDraft($media);
-        Session::flash('success', 'ลบร่าง "' . $media['title'] . '" แล้ว');
+        $media = InnovationService::findVisible((int) $id);
+        $reason = mb_substr(trim((string) $this->request->input('reason', '')), 0, 1000);
+        InnovationService::delete($media, $reason !== '' ? $reason : null);
+        Session::flash('success', 'ลบสื่อนวัตกรรม "' . $media['title'] . '" แล้ว');
 
-        return $this->redirect('/academic/innovation/media?view=mine');
+        return $this->redirect('/academic/innovation/media' . (InnovationService::isOwner($media) ? '?view=mine' : ''));
     }
 
     public function commentStore(string $id): Response

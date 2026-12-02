@@ -22,7 +22,7 @@ $pct = static fn (int $n, int $t): string => $t > 0 ? number_format($n * 100 / $
 $logo = app_logo_url();
 $rGroupKeys = array_keys(ResearchReportService::RESEARCH_GROUPS);
 $mGroupKeys = array_keys(ResearchReportService::MEDIA_GROUPS);
-$groupColors = ['pending' => SvgChart::color(0), 'revision' => SvgChart::color(1), 'signing' => SvgChart::color(5), 'approved' => SvgChart::color(2), 'closed' => SvgChart::color(7),
+$groupColors = ['pending' => SvgChart::color(0), 'revision' => SvgChart::color(1), 'outline' => SvgChart::color(5), 'approved' => SvgChart::color(2), 'closed' => SvgChart::color(7),
     'manual' => SvgChart::color(0), 'in_use' => SvgChart::color(1), 'completed' => SvgChart::color(2)];
 $swatch = static fn (string $color): string => '<span class="legend-swatch" style="background:' . e($color) . '"></span>';
 ?>
@@ -116,7 +116,7 @@ $swatch = static fn (string $color): string => '<span class="legend-swatch" styl
         <?php
         $summary = [
             ['งานวิจัยที่ส่งแล้ว', $r['total'], 'ชิ้น'],
-            ['งานวิจัยอนุมัติแล้ว', $r['groups']['approved'], 'ชิ้น'],
+            ['งานวิจัยผ่านฉบับสมบูรณ์', $r['groups']['approved'], 'ชิ้น'],
             ['สื่อนวัตกรรมที่ส่งแล้ว', $m['total'], 'ชิ้น'],
             ['สื่อเสร็จสมบูรณ์', $m['groups']['completed'], 'ชิ้น'],
             ['รอตรวจ (วิจัย)', $r['groups']['pending'], 'ชิ้น'],
@@ -278,7 +278,7 @@ $swatch = static fn (string $color): string => '<span class="legend-swatch" styl
         ], 'กราฟแท่งจำนวนงานวิจัยและสื่อนวัตกรรมแยกตามปีการศึกษา', 680) ?></div>
       <?php endif; ?>
       <table class="table table-sm table-bordered align-middle report-table mb-1">
-        <thead class="table-light"><tr><th>ปีการศึกษา</th><th class="text-end">งานวิจัยที่ส่ง</th><th class="text-end">งานวิจัยที่อนุมัติ</th><th class="text-end">สื่อนวัตกรรมที่ส่ง</th><th class="text-end">สื่อเสร็จสมบูรณ์</th></tr></thead>
+        <thead class="table-light"><tr><th>ปีการศึกษา</th><th class="text-end">งานวิจัยที่ส่ง</th><th class="text-end">งานวิจัยที่ผ่านฉบับสมบูรณ์</th><th class="text-end">สื่อนวัตกรรมที่ส่ง</th><th class="text-end">สื่อเสร็จสมบูรณ์</th></tr></thead>
         <tbody>
           <?php foreach ($report['years'] as $y): ?>
             <tr><td><?= e($y['label']) ?></td><td class="text-end"><?= $y['research'] ?></td><td class="text-end"><?= $y['research_approved'] ?></td><td class="text-end"><?= $y['media'] ?></td><td class="text-end"><?= $y['media_completed'] ?></td></tr>

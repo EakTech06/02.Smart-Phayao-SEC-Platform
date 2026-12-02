@@ -47,7 +47,7 @@
     if (openPicker) openPicker.close();
   };
   document.addEventListener('mousedown', (e) => {
-    if (openPicker && !openPicker.wrap.contains(e.target)) closeOpen();
+    if (openPicker && !openPicker.contains(e.target)) closeOpen();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeOpen();
@@ -192,10 +192,26 @@
         + '<button type="button" class="btn btn-sm btn-link px-0 text-danger" data-clear>ล้าง</button></div></div>';
       pop.innerHTML = html;
     };
+    // ปฏิทินที่เปิดอยู่ย้ายไปไว้นอกช่อง (body หรือ modal) และวางตำแหน่งตามหน้าจอ
+    // เพื่อไม่ให้ถูกตัดเมื่อช่องอยู่ในตาราง .table-responsive / กล่องที่ overflow ซ่อน
+    const place = () => {
+      const r = wrap.getBoundingClientRect();
+      const w = pop.offsetWidth;
+      const h = pop.offsetHeight;
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+      const below = r.bottom + 2;
+      const top = below + h > window.innerHeight && r.top - h - 2 > 0 ? r.top - h - 2 : below;
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+    };
     const picker = {
       wrap,
+      contains: (el) => wrap.contains(el) || pop.contains(el),
       close() {
         pop.classList.remove('show');
+        window.removeEventListener('scroll', place, true);
+        window.removeEventListener('resize', place);
+        if (pop.parentNode !== wrap) wrap.append(pop);
         if (openPicker === picker) openPicker = null;
       },
     };
@@ -205,10 +221,12 @@
       const p = parseIso(valueProp.get.call(orig)) || parseThai(text.value) || today();
       view = { y: p.y, m: p.m };
       draw();
-      pop.classList.add('show');
-      // เปิดขึ้นด้านบนถ้าด้านล่างไม่พอ
-      pop.classList.toggle('thai-date-up', wrap.getBoundingClientRect().bottom + pop.offsetHeight > window.innerHeight
-        && wrap.getBoundingClientRect().top > pop.offsetHeight);
+      // ใน modal วางไว้ใน modal (focus trap ของ Bootstrap) นอกนั้นวางไว้ที่ body
+      (wrap.closest('.modal') || document.body).append(pop);
+      pop.classList.add('show', 'thai-date-floating');
+      place(); // เปิดด้านล่าง ถ้าที่ไม่พอเปิดด้านบน
+      window.addEventListener('scroll', place, true);
+      window.addEventListener('resize', place);
       openPicker = picker;
     };
     btn.addEventListener('click', toggle);
