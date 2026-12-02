@@ -27,6 +27,17 @@ final class PersonnelService
 
     public const GENDERS = ['male' => 'ชาย', 'female' => 'หญิง', 'unspecified' => 'ไม่ระบุ'];
 
+    /**
+     * เงื่อนไข SQL ยกเว้นบุคลากรของบัญชีผู้ดูแลระบบสูงสุด (super_admin) ออกจากการนับจำนวน/สถิติบุคลากร
+     * @param string $column คอลัมน์ id ของบุคลากร เช่น 'e.id' หรือ 'id'
+     */
+    public static function countableSql(string $column = 'e.id'): string
+    {
+        return "{$column} NOT IN (SELECT su.employee_id FROM users su
+                    JOIN user_roles sur ON sur.user_id = su.id JOIN roles sr ON sr.id = sur.role_id
+                    WHERE sr.code = 'super_admin' AND su.employee_id IS NOT NULL)";
+    }
+
     /** ตัวเลือกตำแหน่ง (เก็บเป็นข้อความ พิมพ์ตำแหน่งอื่นได้) เรียงตามที่ฝ่ายบริหารงานบุคคลกำหนด */
     public const POSITIONS = [
         'ผู้อำนวยการสถานศึกษา', 'รองผู้อำนวยการสถานศึกษา', 'ครู', 'ครูผู้ช่วย', 'ครูผู้สอน',

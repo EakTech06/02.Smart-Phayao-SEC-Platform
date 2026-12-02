@@ -40,7 +40,7 @@ final class DashboardController extends Controller
         return $this->view('core_admin::dashboard/public', [
             'title' => 'หน้าหลัก',
             'stats' => [
-                'personnel' => (int) $db->fetchColumn("SELECT COUNT(*) FROM employees WHERE deleted_at IS NULL AND status = 'active'"),
+                'personnel' => (int) $db->fetchColumn("SELECT COUNT(*) FROM employees WHERE deleted_at IS NULL AND status = 'active' AND " . PersonnelService::countableSql('id')),
                 'students' => in_array('academic', (array) config('app.modules', []), true)
                     ? \Modules\Academic\Services\StudentService::publicActiveCount() : null,
                 'rooms' => (int) $db->fetchColumn(
@@ -91,7 +91,7 @@ final class DashboardController extends Controller
         }
         $stats = [
             'users' => Rbac::scope('core.users', 'read') !== null ? UserModel::countVisible() : null,
-            'personnel' => (int) $db->fetchColumn("SELECT COUNT(*) FROM employees WHERE deleted_at IS NULL AND status = 'active'"),
+            'personnel' => (int) $db->fetchColumn("SELECT COUNT(*) FROM employees WHERE deleted_at IS NULL AND status = 'active' AND " . PersonnelService::countableSql('id')),
             'departments' => (int) $db->fetchColumn('SELECT COUNT(*) FROM departments WHERE is_active = 1'),
             'rooms' => (int) $db->fetchColumn(
                 'SELECT COUNT(*) FROM service_rooms sr JOIN academic_years ay ON ay.id = sr.academic_year_id AND ay.is_current = 1'
@@ -158,7 +158,7 @@ final class DashboardController extends Controller
         $counts = $canManage ? $db->fetch(
             "SELECT COALESCE(SUM(license_expiry_date < CURDATE()), 0) AS expired,
                     COALESCE(SUM(license_expiry_date >= CURDATE()), 0) AS expiring
-             FROM employees WHERE deleted_at IS NULL AND status = 'active'
+             FROM employees WHERE deleted_at IS NULL AND status = 'active' AND " . PersonnelService::countableSql('id') . "
                AND license_expiry_date <= CURDATE() + INTERVAL ? DAY",
             [PersonnelService::LICENSE_WARN_DAYS]
         ) : null;

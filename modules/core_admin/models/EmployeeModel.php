@@ -6,6 +6,7 @@ namespace Modules\CoreAdmin\Models;
 
 use Core\Model;
 use Core\Rbac;
+use Modules\CoreAdmin\Services\PersonnelService;
 
 /** ตารางแกนบุคลากร (employees) + บัญชีผู้ใช้ที่ผูกแบบ 1:1 (users.employee_id) */
 final class EmployeeModel extends Model
@@ -110,7 +111,7 @@ final class EmployeeModel extends Model
             "SELECT e.status, COUNT(*) AS total,
                     SUM(u.id IS NULL AND e.status = 'active') AS no_account
              FROM employees e LEFT JOIN users u ON u.employee_id = e.id AND u.deleted_at IS NULL
-             WHERE e.deleted_at IS NULL AND {$where} GROUP BY e.status",
+             WHERE e.deleted_at IS NULL AND {$where} AND " . PersonnelService::countableSql() . " GROUP BY e.status",
             $params
         );
         $counts = ['all' => 0, 'no_account' => 0];

@@ -205,7 +205,7 @@ final class ReportService
                     COUNT(*) AS n, SUM(u.id IS NOT NULL AND u.status = 'active') AS users
              FROM employees e
              LEFT JOIN users u ON u.employee_id = e.id AND u.deleted_at IS NULL
-             WHERE e.deleted_at IS NULL AND e.status = 'active' AND {$in}
+             WHERE e.deleted_at IS NULL AND e.status = 'active' AND {$in} AND " . PersonnelService::countableSql() . "
              GROUP BY dept, e.employment_type, e.gender",
             $params
         );
@@ -239,12 +239,12 @@ final class ReportService
         [$in, $params] = self::inClause('department_id', $departmentIds);
 
         $status = array_fill_keys(array_keys(PersonnelService::STATUSES), 0);
-        foreach ($db->fetchAll("SELECT status, COUNT(*) AS n FROM employees WHERE deleted_at IS NULL AND {$in} GROUP BY status", $params) as $r) {
+        foreach ($db->fetchAll("SELECT status, COUNT(*) AS n FROM employees WHERE deleted_at IS NULL AND {$in} AND " . PersonnelService::countableSql('id') . " GROUP BY status", $params) as $r) {
             $status[$r['status']] = (int) $r['n'];
         }
         $gender = array_fill_keys(array_keys(PersonnelService::GENDERS), 0);
         foreach ($db->fetchAll("SELECT COALESCE(gender, 'unspecified') AS g, COUNT(*) AS n FROM employees
-                                WHERE deleted_at IS NULL AND status = 'active' AND {$in} GROUP BY g", $params) as $r) {
+                                WHERE deleted_at IS NULL AND status = 'active' AND {$in} AND " . PersonnelService::countableSql('id') . " GROUP BY g", $params) as $r) {
             $gender[$r['g']] += (int) $r['n'];
         }
 
@@ -670,7 +670,7 @@ final class ReportService
     {
         $rows = Database::instance()->fetchAll(
             "SELECT NULLIF(TRIM({$column}), '') AS k, COUNT(*) AS n FROM employees
-             WHERE deleted_at IS NULL AND status = 'active' AND {$in} GROUP BY k ORDER BY n DESC, k",
+             WHERE deleted_at IS NULL AND status = 'active' AND {$in} AND " . PersonnelService::countableSql('id') . " GROUP BY k ORDER BY n DESC, k",
             $params
         );
         $out = [];

@@ -48,7 +48,7 @@ final class DepartmentService
     {
         return Database::instance()->fetchAll(
             'SELECT d.*, p.name_th AS parent_name,
-                    (SELECT COUNT(*) FROM employees e WHERE e.department_id = d.id AND e.deleted_at IS NULL) AS employee_count,
+                    (SELECT COUNT(*) FROM employees e WHERE e.department_id = d.id AND e.deleted_at IS NULL AND ' . PersonnelService::countableSql() . ') AS employee_count,
                     (SELECT COUNT(*) FROM departments c WHERE c.parent_id = d.id) AS child_count
              FROM departments d LEFT JOIN departments p ON p.id = d.parent_id
              ORDER BY d.sort_order, d.id'
