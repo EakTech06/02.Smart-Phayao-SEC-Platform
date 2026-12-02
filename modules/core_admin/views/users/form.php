@@ -94,7 +94,17 @@ $currentStatus = $hasOld ? old('status', 'active') : (($user['status'] ?? 'activ
           </div>
           <?php if ($msg = error_for('roles')): ?><div class="text-danger small mt-1"><?= e($msg) ?></div><?php endif; ?>
           <?php if ($isEdit): ?>
-            <div class="form-text">บทบาทที่คุณไม่มีสิทธิ์กำหนดจะคงไว้ตามเดิม</div>
+            <?php if (!empty($retainedRoles)): ?>
+              <div class="mt-2 small">
+                <span class="text-muted">บทบาทเดิมที่คงไว้ (ไม่แสดงในตัวเลือก):</span>
+                <?php foreach ($retainedRoles as $r): ?>
+                  <span class="badge text-bg-secondary"><?= e($r['name_th']) ?></span>
+                <?php endforeach; ?>
+              </div>
+            <?php endif; ?>
+            <div class="form-text">บทบาทที่คุณไม่มีสิทธิ์กำหนดจะคงไว้ตามเดิม · สิทธิ์งานวิจัยฯ/ฝ่ายบริหารวิชาการ/งานทะเบียนนักเรียน กำหนดที่ "จัดการสิทธิ์รายบุคคล"</div>
+          <?php else: ?>
+            <div class="form-text">สิทธิ์งานวิจัยฯ/ฝ่ายบริหารวิชาการ/งานทะเบียนนักเรียน กำหนดภายหลังที่ "จัดการสิทธิ์รายบุคคล"</div>
           <?php endif; ?>
         </div>
       </div>
@@ -134,6 +144,10 @@ $currentStatus = $hasOld ? old('status', 'active') : (($user['status'] ?? 'activ
             <?php foreach ($departments as $dept): ?>
               <option value="<?= (int) $dept['id'] ?>" <?= $currentDepartment === (string) $dept['id'] ? 'selected' : '' ?>><?= e($dept['name_th']) ?></option>
             <?php endforeach; ?>
+            <?php if ($isEdit && $user['department_id'] !== null && !in_array((string) $user['department_id'], array_map('strval', array_column($departments, 'id')), true)): ?>
+              <?php /* ฝ่าย/งานเดิมที่ไม่อยู่ในรายการแล้ว: แสดงและบันทึกคงไว้ได้ */ ?>
+              <option value="<?= (int) $user['department_id'] ?>" <?= $currentDepartment === (string) $user['department_id'] ? 'selected' : '' ?>><?= e(($currentDepartmentName ?? '-') . ' (เดิม)') ?></option>
+            <?php endif; ?>
           </select>
           <?php if ($msg = error_for('department_id')): ?><div class="invalid-feedback"><?= e($msg) ?></div><?php endif; ?>
         </div>

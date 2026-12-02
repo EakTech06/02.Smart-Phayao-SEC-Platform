@@ -34,6 +34,15 @@ final class UserService
         'academic_rank', 'employment_type', 'department_id', 'phone', 'email', 'start_date',
     ];
 
+    /**
+     * บทบาทที่ไม่แสดงในตัวเลือก "บทบาท" ของฟอร์มผู้ใช้/สร้างบัญชี และห้ามกำหนดผ่านฟอร์มเหล่านั้น
+     * สิทธิ์ของงานเหล่านี้ให้กำหนดผ่าน "จัดการสิทธิ์รายบุคคล" แทน
+     * ผู้ที่ถือบทบาทเหล่านี้อยู่แล้ว: บทบาทคงไว้เมื่อบันทึกฟอร์ม (syncRoles ลบเฉพาะบทบาทที่กำหนดได้)
+     */
+    public const HIDDEN_ROLE_CODES = [
+        'academic_deputy', 'academic_head', 'research_head', 'student_registrar', 'research_reviewer',
+    ];
+
     public static function isSuperAdmin(): bool
     {
         return Rbac::hasRole('super_admin');
@@ -51,24 +60,46 @@ final class UserService
         return $level === null ? 255 : (int) $level;
     }
 
+    /** บทบาทที่กำหนดได้ในฟอร์มผู้ใช้/สร้างบัญชี (ไม่รวม HIDDEN_ROLE_CODES และบทบาทระดับเท่า/สูงกว่าผู้กระทำ) */
     public static function assignableRoles(): array
     {
         $db = Database::instance();
+        $hidden = implode(',', array_fill(0, count(self::HIDDEN_ROLE_CODES), '?'));
+        $sql = "SELECT id, code, name_th, level FROM roles WHERE is_active = 1 AND code NOT IN ({$hidden})";
         if (self::isSuperAdmin()) {
-            return $db->fetchAll('SELECT id, code, name_th, level FROM roles WHERE is_active = 1 ORDER BY level');
+            return $db->fetchAll($sql . ' ORDER BY level', self::HIDDEN_ROLE_CODES);
         }
 
         return $db->fetchAll(
-            'SELECT id, code, name_th, level FROM roles WHERE is_active = 1 AND level > ? ORDER BY level',
-            [self::levelOf((int) Auth::id())]
+            $sql . ' AND level > ? ORDER BY level',
+            [...self::HIDDEN_ROLE_CODES, self::levelOf((int) Auth::id())]
         );
     }
 
+    /** บทบาทที่ผู้ใช้ถืออยู่แต่ไม่อยู่ในตัวเลือกของฟอร์ม (บทบาทที่ซ่อน/ระดับสูงกว่า) — แสดงให้ทราบ และคงไว้เมื่อบันทึก */
+    public static function retainedRolesOf(int $userId): array
+    {
+        $assignable = array_map('intval', array_column(self::assignableRoles(), 'id'));
+        $rows = Database::instance()->fetchAll(
+            'SELECT r.id, r.code, r.name_th FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+             WHERE ur.user_id = ? ORDER BY r.level, r.id',
+            [$userId]
+        );
+
+        return array_values(array_filter($rows, static fn (array $r): bool => !in_array((int) $r['id'], $assignable, true)));
+    }
+
+    /**
+     * ฝ่าย/งาน (สังกัดหลัก) ที่เลือกได้ในฟอร์มผู้ใช้: ไม่รวมหน่วยบริการรายหน่วยใต้ "งานหน่วยบริการ"
+     * (หน่วยบริการรายหน่วยเป็นสังกัดรองในข้อมูลบุคลากร) — เงื่อนไขเดียวกับ PersonnelService::departmentOptions
+     */
     public static function departmentOptions(): array
     {
         $db = Database::instance();
+        $select = 'SELECT d.id, d.name_th FROM departments d LEFT JOIN departments p ON p.id = d.parent_id
+                   WHERE d.is_active = 1 AND NOT (p.type <=> \'service_unit\')';
         if (Rbac::canAny(['core.users.create_all', 'core.users.update_all'])) {
-            return $db->fetchAll('SELECT id, name_th FROM departments WHERE is_active = 1 ORDER BY sort_order, id');
+            return $db->fetchAll($select . ' ORDER BY d.sort_order, d.id');
         }
         $ids = Rbac::departmentIds();
         if ($ids === []) {
@@ -76,10 +107,7 @@ final class UserService
         }
         $in = implode(',', array_fill(0, count($ids), '?'));
 
-        return $db->fetchAll(
-            "SELECT id, name_th FROM departments WHERE is_active = 1 AND id IN ({$in}) ORDER BY sort_order, id",
-            $ids
-        );
+        return $db->fetchAll($select . " AND d.id IN ({$in}) ORDER BY d.sort_order, d.id", $ids);
     }
 
     /** @return list<int> */
@@ -164,7 +192,7 @@ final class UserService
     {
         $userId = (int) $target['id'];
         $employeeId = $target['employee_id'] !== null ? (int) $target['employee_id'] : null;
-        $roleIds = self::filterRoleIds($roleIds);
+        $roleIds = self::filterRoleIds($roleIds, $userId);
         $nid = self::nationalId($data['national_id'] ?? null);
         self::assertUnique($data, $userId, $employeeId, $nid['hash']);
         $before = self::snapshot($userId);
@@ -343,8 +371,12 @@ final class UserService
     }
 
     /** @return list<int> */
-    private static function filterRoleIds(array $roleIds): array
+    private static function filterRoleIds(array $roleIds, ?int $existingUserId = null): array
     {
+        // แก้ไขผู้ใช้ที่ถือบทบาทซ่อน/ระดับสูงกว่าอยู่แล้ว: ไม่ติ๊กบทบาทในฟอร์มก็ได้ (บทบาทเดิมคงไว้)
+        if ($roleIds === [] && $existingUserId !== null && self::retainedRolesOf($existingUserId) !== []) {
+            return [];
+        }
         if ($roleIds === []) {
             throw new ValidationException(['roles' => ['กรุณาเลือกบทบาทอย่างน้อย 1 บทบาท']]);
         }

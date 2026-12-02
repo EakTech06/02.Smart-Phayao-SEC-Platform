@@ -117,6 +117,10 @@ final class UserController extends Controller
             'roles' => UserService::assignableRoles(),
             'departments' => UserService::departmentOptions(),
             'selectedRoles' => UserService::roleIdsOf((int) $user['id']),
+            'retainedRoles' => UserService::retainedRolesOf((int) $user['id']),
+            'currentDepartmentName' => $user['department_id'] !== null
+                ? (string) \Core\Database::instance()->fetchColumn('SELECT name_th FROM departments WHERE id = ?', [(int) $user['department_id']])
+                : null,
         ]);
     }
 
@@ -124,7 +128,11 @@ final class UserController extends Controller
     {
         $target = $this->findManageable($id);
         $data = $this->validateForm(false);
-        $this->assertDepartmentAllowed((int) $data['department_id']);
+        // ฝ่าย/งานเดิมที่ไม่อยู่ในตัวเลือกแล้ว (เช่น ข้อมูลก่อนจำกัดรายการ) คงไว้ได้
+        $current = $target['department_id'] !== null ? (int) $target['department_id'] : null;
+        if ((int) $data['department_id'] !== $current) {
+            $this->assertDepartmentAllowed((int) $data['department_id']);
+        }
 
         UserService::update($target, $data, $this->roleInput(), (string) $data['status']);
         Session::flash('success', 'บันทึกการแก้ไขเรียบร้อยแล้ว');
