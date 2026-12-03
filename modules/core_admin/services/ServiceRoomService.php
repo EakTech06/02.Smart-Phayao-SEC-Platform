@@ -18,7 +18,7 @@ final class ServiceRoomService
 {
     public const CODE_PATTERN = '/^R\d{3}$/';
 
-    public const MAX_TEACHERS = 5;
+    public const MAX_TEACHERS = 10;
 
     /** ระดับชั้น (ใช้ร่วมกับทะเบียนนักเรียน: StudentLookup::GRADE_LEVELS) */
     public const GRADE_LEVELS = [
@@ -175,7 +175,7 @@ final class ServiceRoomService
     private static function checkTeachers(array $teacherIds, array $currentIds, int $yearId, ?int $roomId): array
     {
         if (count($teacherIds) > self::MAX_TEACHERS) {
-            throw new ValidationException(['teacher_ids' => ['ครูประจำชั้นได้ไม่เกิน ' . self::MAX_TEACHERS . ' คน']]);
+            throw new ValidationException(['teacher_ids' => ['ห้องบริการ 1 ห้องมีครูประจำชั้นได้ไม่เกิน ' . self::MAX_TEACHERS . ' คน (เลือกมา ' . count($teacherIds) . ' คน)']]);
         }
         $db = Database::instance();
         foreach ($teacherIds as $teacherId) {

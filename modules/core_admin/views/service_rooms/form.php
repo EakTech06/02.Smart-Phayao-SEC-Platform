@@ -29,22 +29,17 @@ $codeValue = $val('room_code', $nextCodes[$yearValue] ?? 'R001');
 $teacherValues = $hasOld
     ? ServiceRoomService::teacherIdsInput($oldInput['teacher_ids'] ?? [])
     : array_map(static fn (array $t): int => (int) $t['id'], $room['teachers'] ?? []);
-if ($teacherValues === []) {
-    $teacherValues = [0]; // แสดงช่องว่าง 1 ช่อง
+// รายชื่อครูสำหรับช่องค้นหา: rooms = {ปีการศึกษา: รหัสห้อง} ที่เป็นครูประจำชั้นอยู่แล้ว → JS ซ่อนตามปีที่เลือก
+$teacherData = [];
+foreach ($teachers as $t) {
+    $teacherData[(int) $t['id']] = [
+        'id' => (int) $t['id'],
+        'name' => PersonnelService::displayName($t),
+        'position' => (string) ($t['position'] ?? ''),
+        'inactive' => $t['status'] !== 'active',
+        'rooms' => (object) ($assignments[(int) $t['id']] ?? []),
+    ];
 }
-$teacherOption = static function (int $selected) use ($teachers, $assignments): string {
-    $html = '<option value="">-- เลือกครู --</option>';
-    foreach ($teachers as $t) {
-        // data-rooms = {ปีการศึกษา: รหัสห้อง} ที่ครูเป็นครูประจำชั้นอยู่แล้ว → JS ซ่อนตามปีที่เลือก
-        $rooms = $assignments[(int) $t['id']] ?? [];
-        $html .= '<option value="' . (int) $t['id'] . '"' . ($selected === (int) $t['id'] ? ' selected' : '')
-            . ($rooms !== [] ? ' data-rooms="' . e((string) json_encode($rooms, JSON_UNESCAPED_UNICODE)) . '"' : '') . '>'
-            . e(PersonnelService::displayName($t) . ($t['position'] ? ' — ' . $t['position'] : '')
-                . ($t['status'] !== 'active' ? ' (ไม่ปฏิบัติงาน)' : '')) . '</option>';
-    }
-
-    return $html;
-};
 $action = url($isEdit ? '/service-rooms/' . (int) $room['id'] : '/service-rooms');
 $invalid = static fn (string $f): string => error_for($f) ? ' is-invalid' : '';
 $feedback = static fn (string $f): string => error_for($f) ? '<div class="invalid-feedback">' . e(error_for($f)) . '</div>' : '';
@@ -95,19 +90,33 @@ $feedback = static fn (string $f): string => error_for($f) ? '<div class="invali
           <div class="form-text">เลือกจากรายการหรือพิมพ์เอง · ใช้เป็นค่าเริ่มต้นระดับชั้นของนักเรียนในห้องนี้</div>
         </div>
         <div class="col-12">
-          <label class="form-label">ครูประจำชั้น <span class="text-muted small">(ได้สูงสุด <?= ServiceRoomService::MAX_TEACHERS ?> คน · คนแรก = ครูประจำชั้นหลัก)</span></label>
-          <div class="d-grid gap-2" data-teacher-list data-max="<?= ServiceRoomService::MAX_TEACHERS ?>">
-            <?php foreach ($teacherValues as $i => $tid): ?>
-              <div class="input-group" data-teacher-row>
-                <span class="input-group-text" data-teacher-no style="min-width: 2.75rem;"><?= $i + 1 ?></span>
-                <select name="teacher_ids[]" class="form-select<?= $invalid('teacher_ids') ?>" aria-label="ครูประจำชั้นคนที่ <?= $i + 1 ?>"><?= $teacherOption($tid) ?></select>
-                <button type="button" class="btn btn-outline-danger" data-teacher-remove title="เอาออก"><i class="bi bi-x-lg"></i></button>
+          <label class="form-label" for="f-teacher-search">ครูประจำชั้น <span class="text-muted small">(ได้สูงสุด <?= ServiceRoomService::MAX_TEACHERS ?> คน · คนแรก = ครูประจำชั้นหลัก)</span></label>
+          <div class="teacher-picker" data-teacher-picker data-max="<?= ServiceRoomService::MAX_TEACHERS ?>">
+            <ol class="teacher-picker-chosen list-unstyled d-grid gap-2 mb-2" data-teacher-chosen aria-label="ครูประจำชั้นที่เลือก">
+              <?php foreach ($teacherValues as $i => $tid): $t = $teacherData[$tid] ?? null; ?>
+                <li class="teacher-chip d-flex align-items-center gap-2 border rounded px-2 py-1" data-teacher-chip data-id="<?= (int) $tid ?>">
+                  <input type="hidden" name="teacher_ids[]" value="<?= (int) $tid ?>">
+                  <span class="badge text-bg-primary" data-teacher-no><?= $i + 1 ?></span>
+                  <span class="flex-grow-1 text-break"><?= e($t['name'] ?? ('บุคลากร #' . $tid)) ?><?php if (($t['position'] ?? '') !== ''): ?> <span class="text-muted small">— <?= e($t['position']) ?></span><?php endif; ?><?= ($t['inactive'] ?? false) ? ' <span class="badge text-bg-warning">ไม่ปฏิบัติงาน</span>' : '' ?></span>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" data-teacher-up title="เลื่อนขึ้น" aria-label="เลื่อนขึ้น"><i class="bi bi-arrow-up"></i></button>
+                  <button type="button" class="btn btn-sm btn-outline-danger" data-teacher-remove title="เอาออก" aria-label="เอาออก"><i class="bi bi-x-lg"></i></button>
+                </li>
+              <?php endforeach; ?>
+            </ol>
+            <div class="position-relative">
+              <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input id="f-teacher-search" type="text" class="form-control<?= $invalid('teacher_ids') ?>" autocomplete="off"
+                       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="f-teacher-listbox"
+                       aria-describedby="f-teacher-help" placeholder="พิมพ์ชื่อหรือตำแหน่งเพื่อค้นหาครู แล้วกด Enter หรือแตะเพื่อเลือก" data-teacher-search>
               </div>
-            <?php endforeach; ?>
+              <ul id="f-teacher-listbox" class="teacher-picker-list list-group shadow" role="listbox" aria-label="รายชื่อครู" hidden data-teacher-listbox></ul>
+            </div>
+            <div class="small text-muted mt-1" data-teacher-count aria-live="polite"></div>
+            <script type="application/json" data-teacher-data><?= json_encode(array_values($teacherData), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
           </div>
           <?php foreach (errors()['teacher_ids'] ?? [] as $msg): ?><div class="invalid-feedback d-block"><?= e($msg) ?></div><?php endforeach; ?>
-          <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-teacher-add><i class="bi bi-plus-lg me-1"></i>เพิ่มครูประจำชั้น</button>
-          <div class="form-text">ดึงจากข้อมูลบุคลากร (เฉพาะสถานะปฏิบัติงาน) · ครู 1 คนเป็นครูประจำชั้นได้ 1 ห้องต่อปีการศึกษา: ครูที่มีห้องแล้วจะไม่แสดงในรายการ</div>
+          <div class="form-text" id="f-teacher-help">ดึงจากข้อมูลบุคลากร (เฉพาะสถานะปฏิบัติงาน) · ลูกศรขึ้น/ลง เลือกรายชื่อ, Enter เพิ่ม, Esc ปิดรายการ · ครู 1 คนเป็นครูประจำชั้นได้ 1 ห้องต่อปีการศึกษา: ครูที่มีห้องแล้วจะไม่แสดงในรายการ</div>
         </div>
       </div>
     </div>

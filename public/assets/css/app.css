@@ -85,3 +85,30 @@
   .research-report .report-letterhead { border-color: #333 !important; }
   .research-report .fs-4 { font-size: 15pt !important; }
 }
+
+/* ห้องบริการ: ช่องค้นหาครูประจำชั้น (combobox + รายการที่เลือก) */
+.teacher-picker-chosen:empty { display: none !important; }
+.teacher-chip { background: var(--bs-body-bg); min-height: 2.5rem; }
+/* กล่องรายชื่อ: พื้นทึบ ไม่โปร่งตามธีมกระจก เพื่อไม่ให้ข้อความด้านหลังซ้อนทับ */
+.card:has(.teacher-picker-list:not([hidden])) { position: relative; z-index: 20; }
+.teacher-picker-list {
+  --tp-bg: #ffffff; --tp-hover: #f1f5f9; --tp-active: #e0e7ff; --tp-line: #e5e7eb;
+  position: absolute; z-index: 1050; left: 0; right: 0; top: 100%; margin-top: .35rem; padding: .3rem;
+  max-height: min(20rem, 55vh); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  background: var(--tp-bg); border: 1px solid var(--tp-line); border-radius: .75rem;
+  box-shadow: 0 .75rem 2rem rgba(15, 23, 42, .18);
+}
+html[data-bs-theme="dark"] .teacher-picker-list {
+  --tp-bg: #111827; --tp-hover: #1e293b; --tp-active: rgba(99, 102, 241, .28); --tp-line: rgba(148, 163, 184, .22);
+  box-shadow: 0 .75rem 2rem rgba(0, 0, 0, .55);
+}
+.teacher-picker-list .list-group-item {
+  cursor: pointer; padding: .55rem .75rem; margin: 0; background: transparent; color: var(--bs-body-color);
+  border: 0; border-radius: .5rem; line-height: 1.35; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.teacher-picker-list .list-group-item + .list-group-item { margin-top: 2px; }
+.teacher-picker-list .list-group-item:hover { background: var(--tp-hover); }
+.teacher-picker-list .list-group-item.active-option { background: var(--tp-active); box-shadow: inset 3px 0 0 var(--bs-primary); }
+.teacher-picker-list .list-group-item[aria-disabled="true"] { cursor: default; background: transparent; }
+.teacher-picker-list .list-group-item .small { margin-top: .1rem; }
+.teacher-picker-list mark { padding: 0 .1em; border-radius: .2em; background: rgba(250, 204, 21, .35); color: inherit; }
