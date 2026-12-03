@@ -35,7 +35,7 @@
 
               <input type="file" name="avatar" id="avatarInput" class="form-control form-control-sm"
                      accept="image/jpeg,image/png,image/webp">
-              <div class="form-text">JPG, PNG, WebP ไม่เกิน 2MB</div>
+              <div class="form-text">JPG, PNG, WebP — เลือกแล้วปรับกรอบครอปรูปเป็นสี่เหลี่ยมจัตุรัสได้ก่อนบันทึก</div>
 
               <?php if (!empty($user['avatar'])): ?>
                 <div class="form-check mt-2 text-start d-inline-block">
@@ -80,7 +80,7 @@
             <div class="card-header bg-white fw-semibold">ข้อมูลที่แก้ไขไม่ได้ (ติดต่อผู้ดูแลระบบ)</div>
             <div class="card-body small">
               <div class="row mb-1"><div class="col-4 fw-semibold">ชื่อผู้ใช้</div><div class="col-8"><?= e($user['username'] ?? '-') ?></div></div>
-              <div class="row mb-1"><div class="col-4 fw-semibold">ฝ่าย/งาน</div><div class="col-8"><?= e($user['department_name'] ?? '-') ?></div></div>
+              <div class="row mb-1"><div class="col-4 fw-semibold">สังกัด</div><div class="col-8"><?= e($user['department_name'] ?? '-') ?></div></div>
             </div>
           </div>
 
@@ -271,14 +271,44 @@
 </div>
 
 <script src="<?= e(asset('js/signature-pad.js')) ?>" defer></script>
-<script>
-document.getElementById('avatarInput')?.addEventListener('change', function () {
-  const file = this.files[0];
-  if (!file) return;
-  if (file.size > 2 * 1024 * 1024) { alert('ไฟล์ต้องไม่เกิน 2MB'); this.value = ''; return; }
-  const img = document.getElementById('avatarPreview');
-  img.src = URL.createObjectURL(file);
-  img.classList.remove('d-none');
-  document.getElementById('avatarFallback')?.classList.add('d-none');
-});
-</script>
+<div class="modal fade" id="avatarCropModal" tabindex="-1" aria-labelledby="avatarCropTitle" aria-hidden="true" data-bs-backdrop="static">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-6" id="avatarCropTitle"><i class="bi bi-crop me-1"></i>ปรับกรอบรูปโปรไฟล์</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="ยกเลิก"></button>
+      </div>
+      <div class="modal-body">
+        <div class="avatar-crop-stage mx-auto" data-crop-stage tabindex="0" role="application"
+             aria-label="พื้นที่ครอปรูป ลากหรือกดปุ่มลูกศรเพื่อเลื่อนรูป ปุ่ม + และ - เพื่อซูม ปุ่ม 0 เพื่อคืนค่าเริ่มต้น"
+             aria-describedby="avatarCropHelp">
+          <img data-crop-image alt="" draggable="false">
+          <div class="avatar-crop-mask" aria-hidden="true"></div>
+        </div>
+        <p id="avatarCropHelp" class="small text-body-secondary text-center mt-2 mb-3">
+          ลากรูปเพื่อจัดตำแหน่ง · ใช้ล้อเมาส์ บีบนิ้ว หรือแถบด้านล่างเพื่อซูม
+        </p>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-crop-zoom-step="-0.2" aria-label="ซูมออก"><i class="bi bi-zoom-out"></i></button>
+          <label for="avatarCropZoom" class="visually-hidden">ระดับการซูม</label>
+          <input type="range" class="form-range flex-grow-1" id="avatarCropZoom" min="1" max="4" step="0.01" value="1" data-crop-zoom>
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-crop-zoom-step="0.2" aria-label="ซูมเข้า"><i class="bi bi-zoom-in"></i></button>
+          <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap" data-crop-reset><i class="bi bi-arrow-counterclockwise me-1"></i>รีเซ็ต</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">ยกเลิก</button>
+        <button type="button" class="btn btn-primary" data-crop-apply><i class="bi bi-check-lg me-1"></i>ใช้รูปนี้</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.avatar-crop-stage { position: relative; width: min(100%, 320px); aspect-ratio: 1 / 1; overflow: hidden; background: #212529; border-radius: .5rem; touch-action: none; cursor: grab; user-select: none; }
+.avatar-crop-stage:active { cursor: grabbing; }
+.avatar-crop-stage:focus-visible { outline: 3px solid var(--bs-primary); outline-offset: 2px; }
+.avatar-crop-stage img { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
+.avatar-crop-mask { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0, 0, 0, .45); outline: 2px solid rgba(255, 255, 255, .85); outline-offset: -2px; pointer-events: none; }
+</style>
+<script src="<?= e(asset('js/avatar-cropper.js')) ?>" defer></script>

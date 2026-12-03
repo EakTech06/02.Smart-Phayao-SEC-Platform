@@ -16,7 +16,10 @@ use Modules\CoreAdmin\Services\TelegramService;
 
 final class ProfileController extends Controller
 {
-    private const MAX_AVATAR_SIZE = 2 * 1024 * 1024; // 2MB
+    private const MAX_AVATAR_SIZE = 5 * 1024 * 1024; // 5MB (ไฟล์ที่ครอปจากหน้าเว็บมีขนาดเล็กกว่านี้มาก)
+    private const AVATAR_SIZE = 512;                 // รูปที่บันทึกเป็นสี่เหลี่ยมจัตุรัสไม่เกิน 512×512
+    private const AVATAR_MIN_SIDE = 64;
+    private const AVATAR_MAX_PIXELS = 40_000_000;    // กันภาพใหญ่ผิดปกติกินหน่วยความจำ
     private const ALLOWED_MIME = [
         'image/jpeg' => 'jpg',
         'image/png'  => 'png',
@@ -26,6 +29,55 @@ final class ProfileController extends Controller
     private function avatarDir(): string
     {
         return dirname(__DIR__, 3) . '/public/uploads/avatars/';
+    }
+
+    /**
+     * อ่านไฟล์ภาพด้วย GD → หมุนตาม EXIF (JPEG) → ตัดกึ่งกลางเป็นสี่เหลี่ยมจัตุรัส
+     * → ย่อไม่เกิน AVATAR_SIZE → พื้นขาวแทนส่วนโปร่งใส → คืนค่าเป็น JPEG (ไม่มี metadata)
+     * คืน null ถ้าไม่ใช่ภาพที่อ่านได้ หรือเล็ก/ใหญ่เกินกำหนด
+     */
+    public static function normalizeAvatar(string $path, string $mime): ?string
+    {
+        $info = @getimagesize($path);
+        if ($info === false || $info[0] < 1 || $info[1] < 1 || $info[0] * $info[1] > self::AVATAR_MAX_PIXELS) {
+            return null;
+        }
+        $bytes = @file_get_contents($path);
+        $src = $bytes !== false ? @imagecreatefromstring($bytes) : false;
+        if ($src === false) {
+            return null;
+        }
+
+        if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
+            $exif = @exif_read_data($path);
+            $angle = [3 => 180, 6 => -90, 8 => 90][(int) ($exif['Orientation'] ?? 1)] ?? 0;
+            if ($angle !== 0 && ($rotated = imagerotate($src, $angle, 0)) !== false) {
+                imagedestroy($src);
+                $src = $rotated;
+            }
+        }
+
+        $w = imagesx($src);
+        $h = imagesy($src);
+        $side = min($w, $h);
+        if ($side < self::AVATAR_MIN_SIDE) {
+            imagedestroy($src);
+            return null;
+        }
+        $out = min($side, self::AVATAR_SIZE);
+
+        $dst = imagecreatetruecolor($out, $out);
+        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        imagecopyresampled($dst, $src, 0, 0, intdiv($w - $side, 2), intdiv($h - $side, 2), $out, $out, $side, $side);
+        imagedestroy($src);
+
+        ob_start();
+        imageinterlace($dst, true);
+        $ok = imagejpeg($dst, null, 88);
+        $jpeg = (string) ob_get_clean();
+        imagedestroy($dst);
+
+        return $ok && $jpeg !== '' ? $jpeg : null;
     }
 
     public function index(): Response
@@ -148,7 +200,7 @@ final class ProfileController extends Controller
                 return $this->backWithError('อัปโหลดรูปภาพไม่สำเร็จ');
             }
             if ($f['size'] > self::MAX_AVATAR_SIZE) {
-                return $this->backWithError('ขนาดไฟล์รูปภาพต้องไม่เกิน 2MB');
+                return $this->backWithError('ขนาดไฟล์รูปภาพต้องไม่เกิน 5MB');
             }
 
             $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);
@@ -160,9 +212,16 @@ final class ProfileController extends Controller
                 return $this->backWithError('ไม่สามารถสร้างโฟลเดอร์เก็บรูปภาพได้');
             }
 
-            $newName = 'avatar_' . $employeeId . '_' . bin2hex(random_bytes(8)) . '.' . self::ALLOWED_MIME[$mime];
+            // เข้ารหัสใหม่ด้วย GD เป็น JPEG สี่เหลี่ยมจัตุรัส (ตัด metadata/EXIF ทิ้ง)
+            // ไฟล์จากหน้าเว็บถูกครอปเป็น 512×512 แล้ว ส่วนไฟล์ที่ไม่ผ่าน JS จะถูกตัดกึ่งกลางให้ที่นี่
+            $jpeg = self::normalizeAvatar($f['tmp_name'], $mime);
+            if ($jpeg === null) {
+                return $this->backWithError('ไฟล์รูปภาพไม่สมบูรณ์หรือมีขนาดไม่เหมาะสม กรุณาเลือกรูปอื่น');
+            }
 
-            if (!move_uploaded_file($f['tmp_name'], $dir . $newName)) {
+            $newName = 'avatar_' . $employeeId . '_' . bin2hex(random_bytes(8)) . '.jpg';
+
+            if (file_put_contents($dir . $newName, $jpeg, LOCK_EX) === false) {
                 return $this->backWithError('บันทึกไฟล์รูปภาพไม่สำเร็จ');
             }
             $empData['avatar'] = $newName;
