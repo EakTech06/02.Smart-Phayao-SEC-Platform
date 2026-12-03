@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Core\Router;
+use Modules\CoreAdmin\Controllers\AffiliationController;
 use Modules\CoreAdmin\Controllers\Api\UserApiController;
 use Modules\CoreAdmin\Controllers\AuditController;
 use Modules\CoreAdmin\Controllers\AuthController;
@@ -118,14 +119,14 @@ $router->group(['middleware' => ['auth', 'password.fresh']], static function (Ro
     $r->put('/service-rooms/{id:\d+}', [ServiceRoomController::class, 'update'], ['csrf', 'perm:core.service_rooms.manage_all']);
     $r->delete('/service-rooms/{id:\d+}', [ServiceRoomController::class, 'destroy'], ['csrf', 'perm:core.service_rooms.manage_all']);
 
-    // ข้อมูลฝ่าย/งาน
+    // ข้อมูลฝ่าย: สังกัดบุคลากร 3 ระดับ (สังกัดหลัก/สังกัดรอง/สังกัดย่อย) = ฝ่าย/หน่วยสำหรับสิทธิ์ผู้ใช้งานด้วย
     $r->get('/departments', [DepartmentController::class, 'index'], ['perm:core.departments.read_all']);
-    $r->get('/departments/create', [DepartmentController::class, 'create'], ['perm:core.departments.update_all']);
-    $r->post('/departments', [DepartmentController::class, 'store'], ['csrf', 'perm:core.departments.update_all']);
-    $r->get('/departments/{id:\d+}/edit', [DepartmentController::class, 'edit'], ['perm:core.departments.update_all']);
-    $r->put('/departments/{id:\d+}', [DepartmentController::class, 'update'], ['csrf', 'perm:core.departments.update_all']);
-    $r->post('/departments/{id:\d+}/active', [DepartmentController::class, 'toggle'], ['csrf', 'perm:core.departments.update_all']);
-    $r->delete('/departments/{id:\d+}', [DepartmentController::class, 'destroy'], ['csrf', 'perm:core.departments.update_all']);
+    $r->get('/affiliations/create', [AffiliationController::class, 'create'], ['perm:core.departments.update_all']);
+    $r->post('/affiliations', [AffiliationController::class, 'store'], ['csrf', 'perm:core.departments.update_all']);
+    $r->get('/affiliations/{id:\d+}/edit', [AffiliationController::class, 'edit'], ['perm:core.departments.update_all']);
+    $r->put('/affiliations/{id:\d+}', [AffiliationController::class, 'update'], ['csrf', 'perm:core.departments.update_all']);
+    $r->post('/affiliations/{id:\d+}/active', [AffiliationController::class, 'toggle'], ['csrf', 'perm:core.departments.update_all']);
+    $r->post('/affiliations/{id:\d+}/move', [AffiliationController::class, 'move'], ['csrf', 'perm:core.departments.update_all']);
 
     // Phase 3: Shared Services & Google Integration
     // ไฟล์/เอกสาร (Google Shared Drive)

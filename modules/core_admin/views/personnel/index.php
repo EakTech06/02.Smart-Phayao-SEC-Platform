@@ -1,5 +1,6 @@
 <?php
 
+use Modules\CoreAdmin\Services\AffiliationService;
 use Modules\CoreAdmin\Services\PersonnelService;
 use Modules\CoreAdmin\Services\UserService;
 
@@ -7,6 +8,7 @@ use Modules\CoreAdmin\Services\UserService;
 /** @var array $counts */
 /** @var array $filters */
 /** @var array $departments */
+/** @var array<string, list<array>> $affiliationOptions สังกัดทุกระดับ (ตัวกรอง) */
 /** @var string|null $scope */
 /** @var bool $canSync */
 /** @var array $roles */
@@ -104,16 +106,32 @@ $selectableCount = count(array_filter($employees, $selectable));
         <label class="form-label small mb-1" for="q">ค้นหา</label>
         <input type="search" id="q" name="q" class="form-control" value="<?= e($filters['q']) ?>" placeholder="รหัส, ชื่อ, นามสกุล, ตำแหน่ง">
       </div>
-      <div class="col-6 col-md-4 col-xl-2">
-        <label class="form-label small mb-1" for="department_id">ฝ่าย/งาน</label>
-        <select id="department_id" name="department_id" class="form-select">
-          <option value="">ทั้งหมด</option>
-          <?php foreach ($departments as $d): ?>
-            <option value="<?= (int) $d['id'] ?>" <?= (int) $filters['department_id'] === (int) $d['id'] ? 'selected' : '' ?>><?= e($d['name_th']) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </div>
-      <div class="col-6 col-md-4 col-xl-2">
+      <?php if (!empty($filters['department_id'])): ?><input type="hidden" name="department_id" value="<?= (int) $filters['department_id'] ?>"><?php endif; ?>
+      <?php foreach (AffiliationService::LEVELS as $level => $levelLabel): $fname = AffiliationService::FIELDS[$level]; $fval = (string) $filters[$fname]; ?>
+        <div class="col-6 col-md-4 col-xl-3">
+          <label class="form-label small mb-1" for="<?= e($fname) ?>"><?= e($levelLabel) ?></label>
+          <select id="<?= e($fname) ?>" name="<?= e($fname) ?>" class="form-select">
+            <option value="">ทั้งหมด</option>
+            <option value="none" <?= $fval === 'none' ? 'selected' : '' ?>>ยังไม่ระบุ</option>
+            <?php if ($level === 'sub'): ?>
+              <?php foreach ($affiliationOptions['secondary'] as $sec): ?>
+                <?php $subs = array_filter($affiliationOptions['sub'], static fn (array $a): bool => (int) $a['parent_id'] === (int) $sec['id']); ?>
+                <?php if ($subs === []) { continue; } ?>
+                <optgroup label="<?= e($sec['name_th']) ?>">
+                  <?php foreach ($subs as $a): ?>
+                    <option value="<?= (int) $a['id'] ?>" <?= $fval === (string) $a['id'] ? 'selected' : '' ?>><?= e($a['name_th']) ?><?= (int) $a['is_active'] === 1 ? '' : ' (ปิดใช้งาน)' ?></option>
+                  <?php endforeach; ?>
+                </optgroup>
+              <?php endforeach; ?>
+            <?php else: ?>
+              <?php foreach ($affiliationOptions[$level] as $a): ?>
+                <option value="<?= (int) $a['id'] ?>" <?= $fval === (string) $a['id'] ? 'selected' : '' ?>><?= e($a['name_th']) ?><?= (int) $a['is_active'] === 1 ? '' : ' (ปิดใช้งาน)' ?></option>
+              <?php endforeach; ?>
+            <?php endif; ?>
+          </select>
+        </div>
+      <?php endforeach; ?>
+      <div class="col-6 col-md-4 col-xl-3">
         <label class="form-label small mb-1" for="status">สถานะ</label>
         <select id="status" name="status" class="form-select">
           <option value="">ทั้งหมด</option>
@@ -122,7 +140,7 @@ $selectableCount = count(array_filter($employees, $selectable));
           <?php endforeach; ?>
         </select>
       </div>
-      <div class="col-6 col-md-4 col-xl-2">
+      <div class="col-6 col-md-4 col-xl-3">
         <label class="form-label small mb-1" for="employment_type">ประเภท</label>
         <select id="employment_type" name="employment_type" class="form-select">
           <option value="">ทั้งหมด</option>
@@ -131,7 +149,7 @@ $selectableCount = count(array_filter($employees, $selectable));
           <?php endforeach; ?>
         </select>
       </div>
-      <div class="col-6 col-md-4 col-xl-1">
+      <div class="col-6 col-md-4 col-xl-3">
         <label class="form-label small mb-1" for="account">บัญชี</label>
         <select id="account" name="account" class="form-select">
           <option value="">ทั้งหมด</option>
@@ -139,7 +157,7 @@ $selectableCount = count(array_filter($employees, $selectable));
           <option value="without" <?= $filters['account'] === 'without' ? 'selected' : '' ?>>ยังไม่มี</option>
         </select>
       </div>
-      <div class="col-12 col-md-4 col-xl-2 d-flex gap-2">
+      <div class="col-12 col-md-4 col-xl-3 d-flex gap-2">
         <button type="submit" class="btn btn-outline-primary flex-fill"><i class="bi bi-funnel me-1"></i>กรอง</button>
         <?php if ($hasFilter): ?>
           <a href="<?= e(url('/personnel')) ?>" class="btn btn-outline-secondary" title="ล้างตัวกรอง"><i class="bi bi-x-lg"></i></a>
@@ -188,7 +206,7 @@ $selectableCount = count(array_filter($employees, $selectable));
               <?php if ($selectableCount > 0): ?>
                 <th style="width:2.5rem"><input class="form-check-input" type="checkbox" id="select-all" aria-label="เลือกทั้งหมด"></th>
               <?php endif; ?>
-              <th>รหัส</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>ฝ่าย/งาน</th><th>สถานะ</th><th>บัญชีผู้ใช้</th><th></th>
+              <th>รหัส</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>สังกัด</th><th>สถานะ</th><th>บัญชีผู้ใช้</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -207,7 +225,7 @@ $selectableCount = count(array_filter($employees, $selectable));
                   <?php if (!empty($emp['nickname'])): ?><div class="small text-muted">(<?= e($emp['nickname']) ?>)</div><?php endif; ?>
                 </td>
                 <td class="small"><?= e($emp['position'] ?? '-') ?><?php if (!empty($emp['academic_rank'])): ?><div class="text-muted"><?= e($emp['academic_rank']) ?></div><?php endif; ?></td>
-                <td class="small"><?= e($emp['department_name'] ?? '-') ?><?= $emp['service_unit_name'] ? '<div class="text-muted">+ ' . e($emp['service_unit_name']) . '</div>' : '' ?></td>
+                <td class="small"><?= e(AffiliationService::path($emp) !== '' ? AffiliationService::path($emp) : '-') ?></td>
                 <td><span class="badge text-bg-<?= e($statusClass[$emp['status']] ?? 'secondary') ?>"><?= e(PersonnelService::STATUSES[$emp['status']] ?? $emp['status']) ?></span></td>
                 <td class="small">
                   <?php if ($emp['user_id'] !== null): ?>
@@ -241,7 +259,7 @@ $selectableCount = count(array_filter($employees, $selectable));
                 <span class="badge text-bg-<?= e($statusClass[$emp['status']] ?? 'secondary') ?> align-self-start"><?= e(PersonnelService::STATUSES[$emp['status']] ?? $emp['status']) ?></span>
               </div>
               <div class="small text-muted"><?= e($emp['employee_code']) ?> · <?= e($emp['position'] ?? '-') ?></div>
-              <div class="small text-muted"><?= e($emp['department_name'] ?? '-') ?><?= $emp['service_unit_name'] ? ' + ' . e($emp['service_unit_name']) : '' ?> ·
+              <div class="small text-muted"><?= e(AffiliationService::path($emp) !== '' ? AffiliationService::path($emp) : '-') ?> ·
                 <?= $emp['user_id'] !== null ? '<i class="bi bi-person-check text-success"></i> ' . e($emp['username']) : 'ยังไม่มีบัญชี' ?>
               </div>
             </a>

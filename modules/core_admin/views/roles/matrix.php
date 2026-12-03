@@ -17,6 +17,10 @@ $assignedIds = RolePermissionService::rolePermissionIds($selectedRoleId);
 $isSuperAdmin = $currentRole && $currentRole['code'] === 'super_admin';
 ?>
 <h1 class="h4 mb-3">จัดการสิทธิ์บทบาท (Role Matrix)</h1>
+<div class="alert alert-light border small py-2">
+  <i class="bi bi-info-circle me-1"></i>สิทธิ์เฉพาะงาน เช่น หัวหน้างานวิจัยฯ ผู้ตรวจงานวิจัย ผู้ลงนามลำดับที่ 2–4 หรือเจ้าหน้าที่งานทะเบียนนักเรียน
+  ให้กำหนดเป็นรายบุคคลที่ ผู้ใช้งาน → จัดการสิทธิ์รายบุคคล
+</div>
 
 <ul class="nav nav-tabs mb-3">
   <?php foreach ($roles as $r): ?>

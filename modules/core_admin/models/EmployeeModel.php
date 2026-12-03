@@ -19,6 +19,9 @@ final class EmployeeModel extends Model
             e.education_level, e.education_major, e.screener_reg_no, e.license_no, e.license_expiry_date, e.first_position, e.appointment_date,
             e.department_id, d.name_th AS department_name,
             e.service_unit_id, su.name_th AS service_unit_name,
+            e.affiliation_main_id, am.name_th AS affiliation_main_name,
+            e.affiliation_secondary_id, asec.name_th AS affiliation_secondary_name,
+            e.affiliation_sub_id, asub.name_th AS affiliation_sub_name,
             e.phone, e.email, e.address, e.avatar, e.national_id_last4,
             (e.national_id_encrypted IS NOT NULL) AS has_national_id_encrypted,
             e.start_date, e.end_date, e.status, e.note, e.created_at, e.updated_at,
@@ -26,11 +29,14 @@ final class EmployeeModel extends Model
         FROM employees e
         LEFT JOIN departments d ON d.id = e.department_id
         LEFT JOIN departments su ON su.id = e.service_unit_id
+        LEFT JOIN personnel_affiliations am ON am.id = e.affiliation_main_id
+        LEFT JOIN personnel_affiliations asec ON asec.id = e.affiliation_secondary_id
+        LEFT JOIN personnel_affiliations asub ON asub.id = e.affiliation_sub_id
         LEFT JOIN users u ON u.employee_id = e.id AND u.deleted_at IS NULL";
 
     /**
      * รายการตาม Data Scope ของผู้ใช้ปัจจุบัน
-     * @param array{q?: string, department_id?: int, status?: string, employment_type?: string, account?: string} $filters
+     * @param array{q?: string, department_id?: int, affiliation_main_id?: string, affiliation_secondary_id?: string, affiliation_sub_id?: string, status?: string, employment_type?: string, account?: string} $filters
      */
     public static function listVisible(array $filters = []): array
     {
@@ -47,6 +53,15 @@ final class EmployeeModel extends Model
             $sql .= ' AND (e.department_id = ? OR e.service_unit_id = ?)';
             $params[] = (int) $filters['department_id'];
             $params[] = (int) $filters['department_id'];
+        }
+        foreach (['affiliation_main_id', 'affiliation_secondary_id', 'affiliation_sub_id'] as $field) {
+            $value = (string) ($filters[$field] ?? '');
+            if ($value === 'none') {
+                $sql .= " AND e.{$field} IS NULL";
+            } elseif (ctype_digit($value)) {
+                $sql .= " AND e.{$field} = ?";
+                $params[] = (int) $value;
+            }
         }
         if (($filters['status'] ?? '') !== '') {
             $sql .= ' AND e.status = ?';
@@ -66,7 +81,7 @@ final class EmployeeModel extends Model
             $sql .= ' AND u.id IS NULL';
         }
 
-        return static::db()->fetchAll($sql . ' ORDER BY d.sort_order, e.employee_code', $params);
+        return static::db()->fetchAll($sql . ' ORDER BY am.sort_order IS NULL, am.sort_order, asec.sort_order, asub.sort_order, e.employee_code', $params);
     }
 
     public static function findDetail(int $id): ?array

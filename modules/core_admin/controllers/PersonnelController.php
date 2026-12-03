@@ -13,6 +13,7 @@ use Core\Response;
 use Core\Session;
 use Core\Validator;
 use Modules\CoreAdmin\Models\EmployeeModel;
+use Modules\CoreAdmin\Services\AffiliationService;
 use Modules\CoreAdmin\Services\PersonnelImportService;
 use Modules\CoreAdmin\Services\PersonnelService;
 use Modules\CoreAdmin\Services\UserService;
@@ -25,6 +26,10 @@ final class PersonnelController extends Controller
         $filters = [
             'q' => $this->stringQuery('q', 100),
             'department_id' => (int) $this->stringQuery('department_id', 10),
+            // สังกัด: id หรือ none = ยังไม่ระบุ
+            'affiliation_main_id' => $this->affiliationQuery('affiliation_main_id'),
+            'affiliation_secondary_id' => $this->affiliationQuery('affiliation_secondary_id'),
+            'affiliation_sub_id' => $this->affiliationQuery('affiliation_sub_id'),
             'status' => $this->stringQuery('status', 20, array_keys(PersonnelService::STATUSES)),
             'employment_type' => $this->stringQuery('employment_type', 30, array_keys(UserService::EMPLOYMENT_TYPES)),
             'account' => $this->stringQuery('account', 10, ['with', 'without']),
@@ -38,6 +43,7 @@ final class PersonnelController extends Controller
             'counts' => EmployeeModel::statusCounts(),
             'filters' => $filters,
             'departments' => Database::instance()->fetchAll('SELECT id, name_th FROM departments WHERE is_active = 1 ORDER BY sort_order, id'),
+            'affiliationOptions' => AffiliationService::grouped(),
             'scope' => Rbac::scope('core.employees', 'read'),
             'canSync' => Rbac::can('core.users.create_all'),
             'roles' => Rbac::can('core.users.create_all') ? UserService::assignableRoles() : [],
@@ -61,8 +67,6 @@ final class PersonnelController extends Controller
     {
         $this->authorize('core.employees.create_all');
         $data = $this->personnelData($this->request->all());
-        PersonnelService::assertDepartmentAllowed((int) $data['department_id']);
-
         $id = PersonnelService::create($data);
         Session::flash('success', 'เพิ่มข้อมูลบุคลากรเรียบร้อยแล้ว');
 
@@ -81,10 +85,7 @@ final class PersonnelController extends Controller
         $employee = $this->findUpdatable($id);
         $selfOnly = PersonnelService::isSelfEditOnly($employee);
         $input = $selfOnly ? PersonnelService::selfEditInput($employee, $this->request->all()) : $this->request->all();
-        $data = $this->personnelData($input);
-        if (!$selfOnly) {
-            PersonnelService::assertDepartmentAllowed((int) $data['department_id']); // แก้ของตนเอง: ฝ่ายคงเดิม
-        }
+        $data = $this->personnelData($input); // สังกัด: ตรวจสิทธิ์/ความสัมพันธ์ที่ PersonnelService::resolveAffiliation
 
         PersonnelService::update($employee, $data);
         Session::flash('success', 'บันทึกข้อมูลบุคลากรเรียบร้อยแล้ว'
@@ -185,7 +186,7 @@ final class PersonnelController extends Controller
         return $this->view('core_admin::personnel/import', [
             'title' => 'นำเข้าข้อมูลบุคลากร',
             'preview' => null,
-            'departments' => PersonnelService::departmentOptions(),
+            'affiliations' => AffiliationService::formOptions(),
         ]);
     }
 
@@ -208,7 +209,7 @@ final class PersonnelController extends Controller
         return $this->view('core_admin::personnel/import', [
             'title' => 'นำเข้าข้อมูลบุคลากร',
             'preview' => $preview,
-            'departments' => PersonnelService::departmentOptions(),
+            'affiliations' => AffiliationService::formOptions(),
         ]);
     }
 
@@ -243,6 +244,7 @@ final class PersonnelController extends Controller
             'canSync' => $canSync && $employee['user_id'] === null && $employee['status'] === 'active',
             'canLink' => Rbac::can('core.users.update_all') && $employee['user_id'] === null,
             'roles' => $canSync ? UserService::assignableRoles() : [],
+            'affiliationPath' => AffiliationService::path($employee),
             'unlinkedUsers' => Rbac::can('core.users.update_all') && $employee['user_id'] === null ? EmployeeModel::unlinkedUsers() : [],
             'defaultUsername' => UserService::defaultUsername($employee),
             'educations' => PersonnelService::educations((int) $employee['id']),
@@ -284,11 +286,10 @@ final class PersonnelController extends Controller
         return $this->view('core_admin::personnel/form', [
             'title' => $employee === null ? 'เพิ่มบุคลากร' : 'แก้ไขข้อมูลบุคลากร',
             'employee' => $employee,
-            'departments' => PersonnelService::departmentOptions(),
+            'affiliations' => AffiliationService::formOptions($employee),
+            'lockedAffiliation' => PersonnelService::lockedAffiliationLevels($employee),
             'canChangeStatus' => $employee === null || PersonnelService::canManageLinkedAccount($employee),
             'selfOnly' => $employee !== null && PersonnelService::isSelfEditOnly($employee),
-            'serviceUnits' => PersonnelService::serviceUnitOptions(),
-            'canSetServiceUnit' => PersonnelService::canSetServiceUnit(),
             'educations' => $employee !== null ? PersonnelService::educations((int) $employee['id']) : [],
         ]);
     }
@@ -320,6 +321,13 @@ final class PersonnelController extends Controller
     }
 
     /** @param list<string>|null $allowed */
+    private function affiliationQuery(string $key): string
+    {
+        $value = $this->stringQuery($key, 10);
+
+        return $value === 'none' || ctype_digit($value) ? $value : '';
+    }
+
     private function stringQuery(string $key, int $max, ?array $allowed = null): string
     {
         $value = $this->request->query($key, '');

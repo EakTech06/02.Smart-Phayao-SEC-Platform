@@ -327,3 +327,109 @@ INSERT INTO settings (setting_group, setting_key, setting_value, value_type, des
 ('research', 'research.innovation_report_due_days', '30', 'integer', 'ส่งรายงานการใช้สื่อนวัตกรรมภายใน (วัน) หลังวันสิ้นสุดการใช้สื่อตามแผน'),
 ('research', 'research.remind_days', '7,3,1', 'string', 'แจ้งเตือนล่วงหน้ากี่วันก่อนครบกำหนดส่ง (คั่นด้วยจุลภาค)')
 ON DUPLICATE KEY UPDATE description = VALUES(description);
+
+-- ================================================================ สังกัดบุคลากร 3 ระดับ (ข้อมูลพื้นฐาน > ข้อมูลฝ่าย)
+-- ---------------------------------------------------------------- ข้อมูลตั้งต้น (เพิ่มเฉพาะเมื่อยังไม่มีข้อมูล)
+SET @empty := (SELECT COUNT(*) = 0 FROM personnel_affiliations);
+
+-- สังกัดหลัก: ผูกฝ่ายเดิม · กลุ่มอำนวยการ = สำนักงานผู้อำนวยการ (DIRECTOR) ยืนยันแล้ว
+INSERT INTO personnel_affiliations (level, name_th, department_id, sort_order)
+SELECT 'main', v.name_th, (SELECT id FROM departments WHERE code = v.code), v.sort_order
+FROM (
+  SELECT 'กลุ่มอำนวยการ' AS name_th, 'DIRECTOR' AS code, 1 AS sort_order UNION ALL
+  SELECT 'ฝ่ายบริหารวิชาการ', 'ACADEMIC', 2 UNION ALL
+  SELECT 'ฝ่ายบริหารงบประมาณ', 'BUDGET', 3 UNION ALL
+  SELECT 'ฝ่ายบริหารทั่วไป', 'GENERAL', 4 UNION ALL
+  SELECT 'ฝ่ายบริหารงานบุคคล', 'PERSONNEL', 5
+) v WHERE @empty = 1;
+
+INSERT INTO personnel_affiliations (level, name_th, sort_order)
+SELECT 'secondary', v.name_th, v.sort_order
+FROM (
+  SELECT 'ที่ศูนย์ฯ' AS name_th, 1 AS sort_order UNION ALL
+  SELECT 'ที่หน่วยบริการ', 2 UNION ALL
+  SELECT 'ที่บ้าน', 3 UNION ALL
+  SELECT 'ศูนย์การเรียนสำหรับเด็กในโรงพยาบาล', 4 UNION ALL
+  SELECT 'ห้องเรียนคู่ขนานสำหรับบุคคลออทิสติก', 5
+) v WHERE @empty = 1;
+
+-- สังกัดย่อย: หน่วยบริการรายอำเภอผูกกับหน่วยบริการเดิม (departments) ตามรหัส
+INSERT INTO personnel_affiliations (level, parent_id, name_th, department_id, sort_order)
+SELECT 'sub', p.id, v.name_th, (SELECT id FROM departments WHERE code = v.code), v.sort_order
+FROM (
+  SELECT 'ที่ศูนย์ฯ' AS parent, 'ประจำห้อง' AS name_th, NULL AS code, 1 AS sort_order UNION ALL
+  SELECT 'ที่ศูนย์ฯ', 'ประจำห้องเสริมหลักสูตร', NULL, 2 UNION ALL
+  SELECT 'ที่ศูนย์ฯ', 'ฝ่ายสนับสนุน', NULL, 3 UNION ALL
+  SELECT 'ที่หน่วยบริการ', 'หน่วยบริการดอกคำใต้', 'SU_DOKKHAMTAI', 1 UNION ALL
+  SELECT 'ที่หน่วยบริการ', 'หน่วยบริการปง', 'SU_PONG', 2 UNION ALL
+  SELECT 'ที่หน่วยบริการ', 'หน่วยบริการภูซาง', 'SU_PHUSANG', 3 UNION ALL
+  SELECT 'ที่หน่วยบริการ', 'หน่วยบริการแม่ใจ', 'SU_MAECHAI', 4 UNION ALL
+  SELECT 'ที่หน่วยบริการ', 'หน่วยบริการภูกามยาว', 'SU_PHUKAMYAO', 5 UNION ALL
+  SELECT 'ที่หน่วยบริการ', 'หน่วยบริการจุน', 'SU_CHUN', 6 UNION ALL
+  SELECT 'ที่หน่วยบริการ', 'หน่วยบริการเชียงคำ', 'SU_CHIANGKHAM', 7 UNION ALL
+  SELECT 'ที่หน่วยบริการ', 'หน่วยบริการเชียงม่วน', 'SU_CHIANGMUAN', 8 UNION ALL
+  SELECT 'ที่บ้าน', 'เครือข่ายให้บริการที่บ้าน 1', NULL, 1 UNION ALL
+  SELECT 'ที่บ้าน', 'เครือข่ายให้บริการที่บ้าน 2', NULL, 2 UNION ALL
+  SELECT 'ศูนย์การเรียนสำหรับเด็กในโรงพยาบาล', 'โรงพยาบาลพะเยา', NULL, 1 UNION ALL
+  SELECT 'ห้องเรียนคู่ขนานสำหรับบุคคลออทิสติก', 'โรงเรียนอนุบาลพะเยา', NULL, 1 UNION ALL
+  SELECT 'ห้องเรียนคู่ขนานสำหรับบุคคลออทิสติก', 'โรงเรียนบ้านพระนั่งดิน', NULL, 2
+) v
+JOIN personnel_affiliations p ON p.level = 'secondary' AND p.name_th = v.parent
+WHERE @empty = 1;
+
+-- หน่วยสิทธิ์ (departments) ของรายการสังกัด: สังกัดหลัก = ฝ่าย, สังกัดรอง = กลุ่มหน่วย, สังกัดย่อย = หน่วย
+-- ที่หน่วยบริการ = งานหน่วยบริการเดิม
+UPDATE personnel_affiliations SET department_id = (SELECT id FROM departments WHERE code = 'SERVICE_UNIT')
+WHERE level = 'secondary' AND name_th = 'ที่หน่วยบริการ' AND department_id IS NULL;
+
+-- รายการที่ยังไม่มีหน่วยสิทธิ์: สร้างใหม่ (รหัส AFF_<id>)
+INSERT IGNORE INTO departments (code, name_th, type, sort_order, is_active)
+SELECT CONCAT('AFF_', a.id), a.name_th,
+       CASE a.level WHEN 'main' THEN 'division' WHEN 'secondary' THEN 'service_unit' ELSE 'unit' END,
+       0, a.is_active
+FROM personnel_affiliations a WHERE a.department_id IS NULL;
+
+UPDATE personnel_affiliations a JOIN departments d ON d.code = CONCAT('AFF_', a.id)
+SET a.department_id = d.id WHERE a.department_id IS NULL;
+
+-- สังกัดรองเป็นกลุ่มหน่วย: สังกัดย่อยอยู่ภายใต้หน่วยของสังกัดรอง
+UPDATE departments d JOIN personnel_affiliations a ON a.department_id = d.id AND a.level = 'secondary'
+SET d.type = 'service_unit';
+UPDATE departments d
+JOIN personnel_affiliations s ON s.department_id = d.id AND s.level = 'sub'
+JOIN personnel_affiliations p ON p.id = s.parent_id
+SET d.parent_id = p.department_id, d.type = 'unit';
+
+-- ชื่อ/สถานะตามรายการสังกัด · ลำดับ: สังกัดหลักก่อน แล้วสังกัดรองตามด้วยสังกัดย่อยภายใต้
+UPDATE departments d JOIN personnel_affiliations a ON a.department_id = d.id
+LEFT JOIN personnel_affiliations p ON p.id = a.parent_id
+SET d.name_th = a.name_th, d.is_active = a.is_active,
+    d.sort_order = CASE a.level
+        WHEN 'main' THEN a.sort_order
+        WHEN 'secondary' THEN 100 + a.sort_order * 100
+        ELSE 100 + p.sort_order * 100 + a.sort_order END;
+
+-- Role Matrix: ใช้บทบาทหลัก 8 บทบาท · สิทธิ์เฉพาะงาน (งานวิจัยฯ งานทะเบียนนักเรียน ฯลฯ) กำหนดผ่าน "จัดการสิทธิ์รายบุคคล"
+-- บทบาทเฉพาะงาน 5 บทบาทถูกปิดใช้งาน (is_active = 0): ไม่ให้สิทธิ์อีก แต่คงแถวและสิทธิ์เดิมไว้เป็นประวัติ
+
+UPDATE roles SET name_th = 'ผู้อำนวยการสถานศึกษา' WHERE code = 'director';
+UPDATE roles SET name_th = 'รองผู้อำนวยการสถานศึกษา' WHERE code = 'deputy_director';
+UPDATE roles SET name_th = 'หัวหน้าฝ่าย' WHERE code = 'department_head';
+
+UPDATE roles SET is_active = 0
+WHERE code IN ('academic_deputy', 'academic_head', 'research_head', 'student_registrar', 'research_reviewer');
+
+-- รองผู้อำนวยการสถานศึกษา: ดูงานวิจัย/สื่อนวัตกรรมทั้งหมด (เหมือนผู้อำนวยการสถานศึกษา)
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'academic.research.read_all'
+WHERE r.code = 'deputy_director';
+
+-- หัวหน้าฝ่าย / หัวหน้าหน่วยบริการ: ส่งออกทะเบียนนักเรียน (เฉพาะนักเรียนที่ตนมีสิทธิ์ดู)
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'academic.students.export_all'
+WHERE r.code IN ('department_head', 'service_unit_head');
+
+-- ผู้ดูแลระบบสูงสุด: ครบทุกสิทธิ์
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
+WHERE r.code = 'super_admin';

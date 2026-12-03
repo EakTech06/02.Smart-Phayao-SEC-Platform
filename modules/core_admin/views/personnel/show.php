@@ -14,7 +14,9 @@ use Modules\CoreAdmin\Services\UserService;
 /** @var array $unlinkedUsers */
 /** @var string $defaultUsername */
 /** @var array $educations */
+/** @var string $affiliationPath สังกัดหลัก → สังกัดรอง → สังกัดย่อย */
 $educations ??= [];
+$affiliationPath ??= '';
 
 $id = (int) $employee['id'];
 $name = PersonnelService::displayName($employee);
@@ -64,7 +66,7 @@ $accountErrors = array_filter([error_for('account'), error_for('username'), erro
       <h1 class="h5 mb-1"><?= e($name) ?>
         <?php if (!empty($employee['nickname'])): ?><span class="text-muted fw-normal">(<?= e($employee['nickname']) ?>)</span><?php endif; ?>
       </h1>
-      <div class="text-muted small"><?= e($employee['position'] ?? '-') ?> · <?= e($employee['department_name'] ?? '-') ?><?= $employee['service_unit_name'] ? ' · ' . e($employee['service_unit_name']) : '' ?></div>
+      <div class="text-muted small"><?= e($employee['position'] ?? '-') ?> · <?= e($affiliationPath !== '' ? $affiliationPath : 'ยังไม่ระบุสังกัด') ?></div>
       <span class="badge text-bg-<?= e($statusClass[$employee['status']] ?? 'secondary') ?> mt-1"><?= e(PersonnelService::STATUSES[$employee['status']] ?? $employee['status']) ?></span>
       <span class="badge text-bg-light border mt-1 font-monospace"><?= e($employee['employee_code']) ?></span>
     </div>
@@ -112,8 +114,10 @@ $accountErrors = array_filter([error_for('account'), error_for('username'), erro
           <?= $row('เลขที่ตำแหน่ง', $employee['position_number']) ?>
           <?= $row('วิทยฐานะ', $employee['academic_rank']) ?>
           <?= $row('ประเภทบุคลากร', UserService::EMPLOYMENT_TYPE_LABELS[$employee['employment_type']] ?? null) ?>
-          <?= $row('สังกัดหลัก (ฝ่าย/งาน)', $employee['department_name']) ?>
-          <?= $row('สังกัดรอง (หน่วยบริการ)', $employee['service_unit_name']) ?>
+          <dt class="col-sm-4 col-lg-3 text-muted fw-normal">สังกัด</dt>
+          <dd class="col-sm-8 col-lg-9" data-affiliation-path><?= $affiliationPath !== ''
+              ? e($affiliationPath)
+              : '<span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>ยังไม่ระบุสังกัด</span>' ?></dd>
           <?= $row('เลขทะเบียนผู้คัดกรองคนพิการ', $employee['screener_reg_no']) ?>
           <?= $row('เลขที่ใบประกอบวิชาชีพครู', $employee['license_no']) ?>
           <?php $license = PersonnelService::licenseStatus($employee['license_expiry_date']); ?>

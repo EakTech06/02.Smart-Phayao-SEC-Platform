@@ -521,7 +521,9 @@ final class ReportService
             }
         }
 
-        return array_values($result);
+        // สังกัดรอง (กลุ่มหน่วย) ที่ไม่มีบุคลากร ไฟล์ และกิจกรรม ไม่แสดง (ฝ่ายของบุคลากรคือสังกัดหลัก)
+        return array_values(array_filter($result, static fn (array $r): bool => ($meta[$r['id']]['type'] ?? '') !== 'service_unit'
+            || $r['total'] + $r['files'] + $r['events'] > 0));
     }
 
     // ---------------------------------------------------------------- รายงานรวม
@@ -537,8 +539,9 @@ final class ReportService
             'period' => $period,
             'org_wide' => $orgWide,
             'departments_in_scope' => self::departments($departmentIds),
-            'personnel' => self::personnelByDepartment($departmentIds),
+            'personnel' => self::withoutEmptyUnits(self::personnelByDepartment($departmentIds), $departmentIds),
             'breakdown' => self::personnelBreakdown($departmentIds),
+            'affiliation' => AffiliationService::crossTable(AffiliationService::counts(self::inClause('e.department_id', $departmentIds))),
             'users' => self::users($departmentIds, $from, $to),
             'rooms' => self::serviceRooms($period['academic_year_id'], $departmentIds),
             'calendar' => self::calendar($departmentIds, $from, $to),
@@ -614,6 +617,13 @@ final class ReportService
             $breakdown[] = ['วุฒิการศึกษา', $k, $n];
         }
 
+        $aff = $report['affiliation'];
+        $affiliation = [array_merge(['สังกัดหลัก \ สังกัดรอง'], $aff['columns'], ['รวม'])];
+        foreach ($aff['rows'] as $r) {
+            $affiliation[] = array_merge([$r['name']], $r['cells'], [$r['total']]);
+        }
+        $affiliation[] = array_merge(['รวมทั้งสิ้น'], $aff['totals'], [$aff['total']]);
+
         $rooms = [['รหัสห้อง', 'ชื่อห้องบริการ', 'ระดับชั้น', 'ครูประจำชั้น']];
         foreach ($report['rooms']['rooms'] as $r) {
             $rooms[] = [$r['room_code'], $r['name_th'], $r['grade_level'] ?: '-', $r['teacher'] ?: '-'];
@@ -643,6 +653,7 @@ final class ReportService
         return [
             'สรุปภาพรวม' => $summary,
             'บุคลากรรายฝ่าย' => $personnel,
+            'บุคลากรตามสังกัด' => $affiliation,
             'บุคลากรตามมิติ' => $breakdown,
             'ห้องบริการ' => $rooms,
             'กิจกรรมและไฟล์' => $activity,
@@ -650,6 +661,18 @@ final class ReportService
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * ตัดแถวสังกัดรอง/สังกัดย่อย (หน่วย) ที่ไม่มีบุคลากร: ฝ่ายของบุคลากรคือสังกัดหลัก ตารางจึงไม่ยาวเกินจำเป็น
+     * @param list<array> $rows
+     */
+    private static function withoutEmptyUnits(array $rows, ?array $departmentIds): array
+    {
+        $types = array_column(self::departments($departmentIds), 'type', 'id');
+
+        return array_values(array_filter($rows, static fn (array $r): bool => $r['total'] > 0
+            || !in_array($types[$r['id']] ?? '', ['unit', 'service_unit'], true)));
+    }
 
     /** @return array{0:string, 1:list<int>} */
     private static function inClause(string $column, ?array $ids): array

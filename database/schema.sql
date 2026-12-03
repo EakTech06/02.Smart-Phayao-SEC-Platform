@@ -19,6 +19,24 @@ CREATE TABLE IF NOT EXISTS departments (
   CONSTRAINT fk_departments_parent FOREIGN KEY (parent_id) REFERENCES departments (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- สังกัดบุคลากร 3 ระดับ (ข้อมูลพื้นฐาน > ข้อมูลฝ่าย): สังกัดหลัก → สังกัดรอง → สังกัดย่อย
+-- ทุกรายการมีหน่วยสิทธิ์ใน departments 1 รายการที่ระบบดูแลให้ (ดู migrations/2026_12_11_*, 2026_12_12_*)
+CREATE TABLE IF NOT EXISTS personnel_affiliations (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  level ENUM('main','secondary','sub') NOT NULL COMMENT 'main = สังกัดหลัก, secondary = สังกัดรอง, sub = สังกัดย่อย',
+  parent_id INT UNSIGNED NULL COMMENT 'สังกัดย่อย: สังกัดรองที่อยู่ภายใต้',
+  name_th VARCHAR(191) NOT NULL,
+  department_id INT UNSIGNED NULL COMMENT 'หน่วยสิทธิ์ (departments.id) ที่ระบบสร้าง/ปรับตามรายการนี้อัตโนมัติ',
+  sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_paff_level (level, parent_id, sort_order),
+  UNIQUE KEY uq_paff_department (department_id),
+  CONSTRAINT fk_paff_parent FOREIGN KEY (parent_id) REFERENCES personnel_affiliations (id),
+  CONSTRAINT fk_paff_department FOREIGN KEY (department_id) REFERENCES departments (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS employees (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   employee_code VARCHAR(30) NOT NULL,
@@ -41,8 +59,11 @@ CREATE TABLE IF NOT EXISTS employees (
   license_alert_key VARCHAR(30) NULL COMMENT 'แจ้งเตือนใบประกอบล่าสุด: วันหมดอายุ|ระดับ (กันแจ้งซ้ำ)',
   first_position VARCHAR(150) NULL COMMENT 'ตำแหน่ง (เริ่มต้นที่แห่งนี้)',
   appointment_date DATE NULL COMMENT 'วันที่บรรจุเข้ารับราชการ',
-  department_id INT UNSIGNED NULL COMMENT 'สังกัดหลัก: ฝ่าย',
-  service_unit_id INT UNSIGNED NULL COMMENT 'สังกัดรอง: หน่วยบริการ (departments.id)',
+  department_id INT UNSIGNED NULL COMMENT 'ฝ่าย (ขอบเขตสิทธิ์) = หน่วยของสังกัดหลัก',
+  service_unit_id INT UNSIGNED NULL COMMENT 'หน่วย (ขอบเขตสิทธิ์) ของสังกัดย่อย หรือสังกัดรองถ้าไม่มีสังกัดย่อย (departments.id)',
+  affiliation_main_id INT UNSIGNED NULL COMMENT 'สังกัดหลัก (personnel_affiliations.id)',
+  affiliation_secondary_id INT UNSIGNED NULL COMMENT 'สังกัดรอง (personnel_affiliations.id)',
+  affiliation_sub_id INT UNSIGNED NULL COMMENT 'สังกัดย่อย (personnel_affiliations.id)',
   phone VARCHAR(30) NULL,
   email VARCHAR(191) NULL,
   address VARCHAR(500) NULL,
@@ -65,7 +86,13 @@ CREATE TABLE IF NOT EXISTS employees (
   KEY idx_employees_service_unit (service_unit_id),
   KEY idx_employees_status (status),
   CONSTRAINT fk_employees_department FOREIGN KEY (department_id) REFERENCES departments (id) ON DELETE SET NULL,
-  CONSTRAINT fk_employees_service_unit FOREIGN KEY (service_unit_id) REFERENCES departments (id) ON DELETE SET NULL
+  KEY idx_employees_aff_main (affiliation_main_id),
+  KEY idx_employees_aff_secondary (affiliation_secondary_id),
+  KEY idx_employees_aff_sub (affiliation_sub_id),
+  CONSTRAINT fk_employees_service_unit FOREIGN KEY (service_unit_id) REFERENCES departments (id) ON DELETE SET NULL,
+  CONSTRAINT fk_employees_aff_main FOREIGN KEY (affiliation_main_id) REFERENCES personnel_affiliations (id),
+  CONSTRAINT fk_employees_aff_secondary FOREIGN KEY (affiliation_secondary_id) REFERENCES personnel_affiliations (id),
+  CONSTRAINT fk_employees_aff_sub FOREIGN KEY (affiliation_sub_id) REFERENCES personnel_affiliations (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS employee_educations (

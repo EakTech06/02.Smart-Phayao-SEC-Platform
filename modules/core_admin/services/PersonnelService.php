@@ -106,12 +106,14 @@ final class PersonnelService
     /**
      * ฟิลด์ที่บันทึกลง employees จากฟอร์ม/CSV (ไม่รวมเลขบัตรซึ่งจัดการแยก)
      * employee_code ไม่อยู่ในรายการนี้: ระบบสร้างให้อัตโนมัติตอนเพิ่ม และแก้ไขไม่ได้
+     * department_id / service_unit_id ไม่รับจากฟอร์ม: ระบบตั้งจากสังกัดที่ผูกฝ่าย/งานไว้ (AffiliationService::legacyColumns)
      */
     public const FIELDS = [
         'title_name', 'first_name', 'last_name', 'nickname', 'gender', 'birth_date',
         'position', 'position_number', 'academic_rank', 'employment_type', 'screener_reg_no',
         'license_no', 'license_expiry_date', 'appointment_date', 'first_position',
-        'department_id', 'service_unit_id', 'phone', 'email', 'address', 'start_date', 'end_date', 'status', 'note',
+        'affiliation_main_id', 'affiliation_secondary_id', 'affiliation_sub_id',
+        'phone', 'email', 'address', 'start_date', 'end_date', 'status', 'note',
     ];
 
     public const LABELS = [
@@ -119,7 +121,8 @@ final class PersonnelService
         'nickname' => 'ชื่อเล่น', 'gender' => 'เพศ', 'birth_date' => 'วันเดือนปีเกิด', 'position' => 'ตำแหน่ง (ปัจจุบัน)',
         'position_number' => 'เลขที่ตำแหน่ง', 'academic_rank' => 'วิทยฐานะ', 'employment_type' => 'ประเภทบุคลากร',
         'education_level' => 'วุฒิการศึกษา', 'education_major' => 'สาขาวิชา', 'screener_reg_no' => 'เลขทะเบียนผู้คัดกรองคนพิการ',
-        'department_id' => 'สังกัดหลัก (ฝ่าย/งาน)', 'service_unit_id' => 'สังกัดรอง (หน่วยบริการ)',
+        'department_id' => 'ฝ่าย/งาน (สิทธิ์)', 'service_unit_id' => 'หน่วยบริการ (สิทธิ์)',
+        'affiliation_main_id' => 'สังกัดหลัก', 'affiliation_secondary_id' => 'สังกัดรอง', 'affiliation_sub_id' => 'สังกัดย่อย',
         'phone' => 'เบอร์โทรศัพท์', 'email' => 'อีเมล', 'address' => 'ที่อยู่', 'start_date' => 'วันที่เริ่มปฏิบัติงาน (ที่แห่งนี้)',
         'end_date' => 'วันที่สิ้นสุดการปฏิบัติงาน', 'status' => 'สถานะ', 'note' => 'หมายเหตุ',
         'national_id' => 'เลขประจำตัวประชาชน',
@@ -148,8 +151,9 @@ final class PersonnelService
             'license_expiry_date' => 'nullable|date',
             'first_position' => 'nullable|max:150',
             'appointment_date' => 'nullable|date',
-            'department_id' => 'required|integer',
-            'service_unit_id' => 'nullable|integer',
+            'affiliation_main_id' => 'nullable|integer', // บังคับเลือก/ความสัมพันธ์ ตรวจที่ AffiliationService::validate
+            'affiliation_secondary_id' => 'nullable|integer',
+            'affiliation_sub_id' => 'nullable|integer',
             'phone' => 'nullable|max:30',
             'email' => 'nullable|email|max:191',
             'address' => 'nullable|max:500',
@@ -213,35 +217,6 @@ final class PersonnelService
     public static function canDelete(array $row): bool
     {
         return Rbac::can('core.employees.delete_all') && self::canManageLinkedAccount($row);
-    }
-
-    /** ฝ่าย/งานที่ผู้ใช้เลือกได้: สิทธิ์ระดับ all เลือกได้ทุกฝ่าย, ระดับ department เลือกได้เฉพาะฝ่ายตนเอง */
-    public static function departmentOptions(): array
-    {
-        $db = Database::instance();
-        // depth: 1 = หน่วยย่อยของหน่วยที่ไม่ใช่ระดับบนสุด (เช่น หน่วยบริการรายอำเภอใต้งานหน่วยบริการ) ใช้จัดเยื้องในตัวเลือก
-        $select = 'SELECT d.id, d.code, d.name_th, d.parent_id,
-                          CASE WHEN p.id IS NOT NULL AND p.parent_id IS NOT NULL THEN 1 ELSE 0 END AS depth
-                   FROM departments d LEFT JOIN departments p ON p.id = d.parent_id
-                   WHERE d.is_active = 1 AND NOT (p.type <=> \'service_unit\')'; // สังกัดหลัก: ไม่รวมหน่วยบริการรายหน่วย (ใช้เป็นสังกัดรอง)
-        if (Rbac::canAny(['core.employees.create_all', 'core.employees.update_all', 'core.employees.import_all'])) {
-            return $db->fetchAll($select . ' ORDER BY d.sort_order, d.id');
-        }
-        $ids = Rbac::departmentIds();
-        if ($ids === []) {
-            return [];
-        }
-        $in = implode(',', array_fill(0, count($ids), '?'));
-
-        return $db->fetchAll($select . " AND d.id IN ({$in}) ORDER BY d.sort_order, d.id", $ids);
-    }
-
-    public static function assertDepartmentAllowed(int $departmentId): void
-    {
-        $allowed = array_map('intval', array_column(self::departmentOptions(), 'id'));
-        if (!in_array($departmentId, $allowed, true)) {
-            throw new ValidationException(['department_id' => ['คุณไม่มีสิทธิ์เลือกฝ่าย/งานนี้']]);
-        }
     }
 
     /**
@@ -359,53 +334,39 @@ final class PersonnelService
     // ------------------------------------------------------------------ CRUD
 
     /** @return int employee id */
-    // ------------------------------------------------------------------ สังกัดหลัก/สังกัดรอง
+    // ------------------------------------------------------------------ สังกัด (สังกัดหลัก → สังกัดรอง → สังกัดย่อย)
 
-    /** ผู้ที่กำหนดสังกัดรอง (หน่วยบริการ) ได้: งานบุคคลระดับทั้งหน่วยงาน (มีผลต่อขอบเขตสิทธิ์ของบัญชีผู้ใช้) */
+    /** ผู้ที่กำหนดสังกัดรอง/สังกัดย่อยได้: งานบุคคลระดับทั้งหน่วยงาน (สังกัดย่อยที่เป็นหน่วยบริการมีผลต่อขอบเขตสิทธิ์ของบัญชีผู้ใช้) */
     public static function canSetServiceUnit(): bool
     {
         return Rbac::canAny(['core.employees.update_all', 'core.employees.create_all', 'core.employees.import_all']);
     }
 
-    /** ตัวเลือกสังกัดรอง: หน่วยบริการที่เปิดใช้งาน (หน่วยย่อยภายใต้งานหน่วยบริการ) */
-    public static function serviceUnitOptions(): array
+    /** ระดับสังกัดที่ผู้ใช้ปัจจุบันแก้ไม่ได้ (ใช้ค่าเดิม ไม่บังคับเลือก) */
+    public static function lockedAffiliationLevels(?array $current): array
     {
-        return Database::instance()->fetchAll(
-            "SELECT d.id, d.code, d.name_th FROM departments d JOIN departments p ON p.id = d.parent_id AND p.type = 'service_unit'
-             WHERE d.is_active = 1 ORDER BY d.sort_order, d.id"
-        );
+        if ($current !== null && self::isSelfEditOnly($current)) {
+            return ['main', 'secondary', 'sub'];
+        }
+
+        return self::canSetServiceUnit() ? [] : ['secondary', 'sub'];
     }
 
     /**
-     * สังกัดหลัก 1 ฝ่าย (ไม่ใช่หน่วยบริการรายหน่วย) + สังกัดรอง 1 หน่วยบริการ (ไม่บังคับ)
-     * ค่าเดิมที่ไม่ได้เปลี่ยนผ่านเสมอ (เช่น หน่วยที่ปิดการใช้งานไปแล้ว)
+     * ตรวจสังกัด 3 ระดับ แล้วคืนค่าที่จะบันทึก รวมคอลัมน์ฝ่าย/งานเดิม (department_id, service_unit_id) ที่ตั้งจากสังกัด
      * public: การนำเข้า CSV ตรวจในขั้นแสดงตัวอย่างด้วย (ไม่ให้ไปล้มกลางคันตอนยืนยันบันทึก)
+     * @return array{affiliation_main_id: ?int, affiliation_secondary_id: ?int, affiliation_sub_id: ?int, department_id: ?int, service_unit_id: ?int}
      */
-    public static function assertAffiliation(array $data, ?array $current): void
+    public static function resolveAffiliation(array $data, ?array $current): array
     {
-        $db = Database::instance();
-        $errors = [];
-        $primary = (int) $data['department_id'];
-        if ($current === null || $primary !== (int) $current['department_id']) {
-            $isUnit = $db->fetchColumn(
-                "SELECT 1 FROM departments d JOIN departments p ON p.id = d.parent_id AND p.type = 'service_unit' WHERE d.id = ?", [$primary]
-            ) !== null;
-            if ($isUnit) {
-                $errors['department_id'][] = 'สังกัดหลักต้องเป็นฝ่าย/งาน — หน่วยบริการให้เลือกเป็นสังกัดรอง';
-            }
+        $locked = self::lockedAffiliationLevels($current);
+        $aff = AffiliationService::validate($data, $current, $locked);
+        $legacy = AffiliationService::legacyColumns($aff, $current);
+        if ($current !== null && in_array('sub', $locked, true)) {
+            $legacy['service_unit_id'] = $current['service_unit_id'] !== null ? (int) $current['service_unit_id'] : null;
         }
-        $unit = !empty($data['service_unit_id']) ? (int) $data['service_unit_id'] : null;
-        $old = $current !== null && $current['service_unit_id'] !== null ? (int) $current['service_unit_id'] : null;
-        if ($unit !== $old) {
-            if (!self::canSetServiceUnit()) {
-                $errors['service_unit_id'][] = 'คุณไม่มีสิทธิ์เปลี่ยนสังกัดรอง (หน่วยบริการ)';
-            } elseif ($unit !== null && !in_array($unit, array_map('intval', array_column(self::serviceUnitOptions(), 'id')), true)) {
-                $errors['service_unit_id'][] = 'สังกัดรองต้องเป็นหน่วยบริการที่เปิดใช้งาน';
-            }
-        }
-        if ($errors !== []) {
-            throw new ValidationException($errors);
-        }
+
+        return $aff + $legacy;
     }
 
     /** สังกัดรองของบุคลากร → ฝ่ายรองของบัญชีผู้ใช้ที่ผูกไว้ (user_departments.is_primary = 0) */
@@ -545,9 +506,9 @@ final class PersonnelService
     {
         $nid = self::nationalIdFields($data['national_id'] ?? null);
         self::assertUnique($data, null, $nid['national_id_hash']);
-        self::assertAffiliation($data, null);
+        $affiliation = self::resolveAffiliation($data, null);
 
-        $row = self::row($data) + $nid + ['created_by' => Auth::id()];
+        $row = array_merge(self::row($data), $affiliation) + $nid + ['created_by' => Auth::id()];
         $id = Database::instance()->transaction(static function (Database $db) use ($row, $data): int {
             $id = self::insertWithCode($db, $row);
             if (isset($data['educations'])) {
@@ -566,10 +527,7 @@ final class PersonnelService
         $id = (int) $current['id'];
         $nid = self::nationalIdFields($data['national_id'] ?? null);
         self::assertUnique($data, $id, $nid['national_id_hash']);
-        if (!self::canSetServiceUnit()) {
-            $data['service_unit_id'] = $current['service_unit_id']; // ช่องถูกปิดในฟอร์ม: คงค่าเดิม
-        }
-        self::assertAffiliation($data, $current);
+        $affiliation = self::resolveAffiliation($data, $current); // ระดับที่แก้ไม่ได้ (ช่องถูกปิดในฟอร์ม) คงค่าเดิม
 
         $statusChanged = $data['status'] !== $current['status'];
         if ($statusChanged && !self::canManageLinkedAccount($current)) {
@@ -577,7 +535,7 @@ final class PersonnelService
         }
 
         $before = self::snapshot($id);
-        $row = self::row($data) + ['updated_by' => Auth::id()];
+        $row = array_merge(self::row($data), $affiliation) + ['updated_by' => Auth::id()];
         if ($nid['national_id_hash'] !== null) {
             $row += $nid; // เว้นว่าง = ไม่เปลี่ยนเลขบัตรเดิม
         }
@@ -644,6 +602,9 @@ final class PersonnelService
     {
         $email = $row['email'] ?? null;
         $db->update('users', ['email' => $email !== null ? mb_strtolower((string) $email) : null], ['id' => $userId]);
+        if ($row['department_id'] === null) {
+            return; // สังกัดหลักไม่ได้ผูกฝ่าย/งานและไม่มีฝ่ายเดิม: คงฝ่ายหลักของบัญชีไว้
+        }
         $db->query(
             'DELETE FROM user_departments WHERE user_id = ? AND is_primary = 1 AND department_id <> ?',
             [$userId, (int) $row['department_id']]
@@ -662,8 +623,6 @@ final class PersonnelService
             $value = $data[$field] ?? null;
             $row[$field] = $value === '' ? null : $value;
         }
-        $row['department_id'] = (int) $data['department_id'];
-        $row['service_unit_id'] = !empty($data['service_unit_id']) ? (int) $data['service_unit_id'] : null;
         if ($row['email'] !== null) {
             $row['email'] = mb_strtolower((string) $row['email']);
         }

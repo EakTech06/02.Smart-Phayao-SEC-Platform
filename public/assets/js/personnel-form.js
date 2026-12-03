@@ -55,6 +55,38 @@
       licenseInput.addEventListener('input', update);
     }
 
+    // สังกัด: สังกัดรอง → สังกัดย่อย (ตัวเลือกสังกัดย่อยเฉพาะของสังกัดรองที่เลือก, เปลี่ยนสังกัดรองแล้วล้างสังกัดย่อย)
+    // สังกัดย่อยบังคับเลือกเมื่อสังกัดรองนั้นมีสังกัดย่อยที่เปิดใช้งาน (ตรงกับ AffiliationService::validate)
+    const secondary = document.querySelector('select[data-aff="secondary"]');
+    const sub = document.querySelector('select[data-aff="sub"]');
+    if (secondary && sub && !sub.hasAttribute('data-aff-locked')) {
+      const placeholder = sub.querySelector('option[value=""]');
+      const all = Array.from(sub.querySelectorAll('option[data-parent]'));
+      const star = document.querySelector('[data-aff-sub-required]');
+      const original = sub.value; // ค่าเดิม (รวมรายการที่ปิดใช้งานแล้วแต่บันทึกไว้)
+      const render = (clear) => {
+        const parent = secondary.value;
+        const current = clear ? '' : sub.value || original;
+        // แสดงรายการที่เปิดใช้งาน + ค่าเดิมที่ปิดใช้งานแล้ว (ยังเลือกคงไว้ได้)
+        const items = all.filter((o) => o.dataset.parent === parent && (o.dataset.active === '1' || o.value === original));
+        items.forEach((o) => { o.hidden = false; o.disabled = false; });
+        sub.replaceChildren(placeholder, ...items);
+        // ตั้งค่าหลังย้าย option (การย้าย option ทำให้เบราว์เซอร์เลือกรายการผิดได้)
+        sub.value = items.some((o) => o.value === current) ? current : '';
+        const required = items.some((o) => o.dataset.active === '1');
+        sub.required = required;
+        sub.disabled = items.length === 0;
+        placeholder.textContent = parent === '' ? '-- เลือกสังกัดรองก่อน --'
+          : (items.length === 0 ? '-- ไม่มีสังกัดย่อย --' : '-- เลือกสังกัดย่อย --');
+        if (star) star.classList.toggle('d-none', !required);
+      };
+      secondary.addEventListener('change', () => {
+        render(true);
+        sub.classList.remove('is-invalid');
+      });
+      render(false);
+    }
+
     // ข้อมูลการศึกษา
     const list = document.querySelector('[data-edu-list]');
     const addBtn = document.querySelector('[data-edu-add]');

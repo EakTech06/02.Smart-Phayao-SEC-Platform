@@ -156,6 +156,39 @@ $pct = static fn (int $n, int $total): string => $total > 0 ? number_format($n *
         </table>
       </div>
       <div class="small text-muted">นับเฉพาะบุคลากรสถานะ "ปฏิบัติงาน" ณ วันที่ออกรายงาน</div>
+
+      <?php $aff = $report['affiliation']; ?>
+      <h4 class="h6 fw-semibold mt-3 mb-2">บุคลากรที่ปฏิบัติงาน จำแนกตามสังกัดหลักและสังกัดรอง</h4>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered align-middle report-table mb-1" data-affiliation-report>
+          <thead class="table-light">
+            <tr>
+              <th>สังกัดหลัก \ สังกัดรอง</th>
+              <?php foreach ($aff['columns'] as $c): ?><th class="text-end"><?= e($c) ?></th><?php endforeach; ?>
+              <th class="text-end">รวม</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($aff['rows'] as $r): ?>
+              <tr>
+                <td><?= e($r['name']) ?></td>
+                <?php foreach ($r['cells'] as $n): ?><td class="text-end"><?= e($n) ?></td><?php endforeach; ?>
+                <td class="text-end fw-semibold"><?= e($r['total']) ?></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+          <tfoot class="table-light fw-semibold">
+            <tr>
+              <td>รวมทั้งสิ้น</td>
+              <?php foreach ($aff['totals'] as $n): ?><td class="text-end"><?= e($n) ?></td><?php endforeach; ?>
+              <td class="text-end"><?= e($aff['total']) ?></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <?php if ($aff['unassigned'] > 0): ?>
+        <div class="small text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>ยังไม่ระบุสังกัดหลักหรือสังกัดรอง <?= e($aff['unassigned']) ?> คน (แก้ไขที่ข้อมูลบุคลากร)</div>
+      <?php endif; ?>
     </section>
 
     <!-- 3. บุคลากรตามมิติ -->

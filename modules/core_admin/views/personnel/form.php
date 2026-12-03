@@ -1,18 +1,17 @@
 <?php
 
 use Core\Session;
+use Modules\CoreAdmin\Services\AffiliationService;
 use Modules\CoreAdmin\Services\PersonnelService;
 use Modules\CoreAdmin\Services\UserService;
 
 /** @var array|null $employee */
-/** @var array $departments */
+/** @var array{main: list<array>, secondary: list<array>, sub: list<array>} $affiliations ตัวเลือกสังกัด (AffiliationService::formOptions) */
+/** @var list<string> $lockedAffiliation ระดับสังกัดที่ผู้ใช้แก้ไม่ได้ */
 /** @var bool $canChangeStatus */
 /** @var bool $selfOnly แก้ไขข้อมูลของตนเอง: ข้อมูลการปฏิบัติงานแสดงอย่างเดียว */
-/** @var array $serviceUnits ตัวเลือกสังกัดรอง (หน่วยบริการ) */
-/** @var bool $canSetServiceUnit */
 $selfOnly ??= false;
-$serviceUnits ??= [];
-$canSetServiceUnit ??= false;
+$lockedAffiliation ??= [];
 /** @var array $educations ข้อมูลการศึกษาเดิม (employee_educations) */
 $educations ??= [];
 
@@ -72,22 +71,45 @@ $field = static function (string $name, array $opt = []) use ($val, $selfOnly): 
         . '</div>';
 };
 
-// ตัวเลือกฝ่าย/งาน ดึงจากเมนูข้อมูลพื้นฐาน > ข้อมูลฝ่าย/งาน (เฉพาะที่เปิดใช้งาน) หน่วยย่อยแสดงเยื้องใต้หน่วยแม่
-$departmentOptions = [];
-foreach ($departments as $d) {
-    $departmentOptions[(string) $d['id']] = ((int) ($d['depth'] ?? 0) > 0 ? str_repeat('　', (int) $d['depth']) . '└ ' : '') . $d['name_th'];
-}
-if ($isEdit && $employee['department_id'] !== null && !isset($departmentOptions[(string) $employee['department_id']])) {
-    $departmentOptions[(string) $employee['department_id']] = ($employee['department_name'] ?? '-') . ' (ปิดใช้งาน)'; // แสดงฝ่ายเดิม
-}
-// สังกัดรอง: หน่วยบริการ 1 หน่วย (ไม่บังคับ)
-$unitOptions = [];
-foreach ($serviceUnits as $u) {
-    $unitOptions[(string) $u['id']] = $u['name_th'];
-}
-if ($isEdit && $employee['service_unit_id'] !== null && !isset($unitOptions[(string) $employee['service_unit_id']])) {
-    $unitOptions[(string) $employee['service_unit_id']] = ($employee['service_unit_name'] ?? '-') . ' (ปิดใช้งาน)';
-}
+// สังกัด 3 ระดับ (ข้อมูลพื้นฐาน > ข้อมูลฝ่าย): สังกัดหลัก → สังกัดรอง → สังกัดย่อย
+// สังกัดย่อยกรองตามสังกัดรองที่เลือก (personnel-form.js) · ระดับที่แก้ไม่ได้แสดงอย่างเดียว (ฝั่ง server ใช้ค่าเดิม)
+$affSelect = static function (string $level) use ($affiliations, $lockedAffiliation, $val): string {
+    $name = AffiliationService::FIELDS[$level];
+    $value = $val($name);
+    $locked = in_array($level, $lockedAffiliation, true);
+    $error = error_for($name);
+    $label = AffiliationService::LEVELS[$level];
+    $opts = '<option value="">-- เลือก' . e($label) . ' --</option>';
+    $secondary = $val(AffiliationService::FIELDS['secondary']);
+    $hasSub = false;
+    foreach ($affiliations[$level] as $a) {
+        $parent = $level === 'sub' ? (string) $a['parent_id'] : '';
+        $match = $level !== 'sub' || $parent === $secondary;
+        $hasSub = $hasSub || ($level === 'sub' && $match && (int) $a['is_active'] === 1);
+        $opts .= '<option value="' . (int) $a['id'] . '"'
+            . ($level === 'sub' ? ' data-parent="' . e($parent) . '" data-active="' . (int) $a['is_active'] . '"' . ($match ? '' : ' hidden disabled') : '')
+            . ((string) $a['id'] === $value ? ' selected' : '') . '>'
+            . e($a['name_th']) . ((int) $a['is_active'] === 1 ? '' : ' (ปิดใช้งาน)') . '</option>';
+    }
+    $required = $level !== 'sub' || $hasSub;
+    $help = [
+        'main' => 'ฝ่าย/กลุ่มที่สังกัด',
+        'secondary' => 'สถานที่/ลักษณะการปฏิบัติงาน',
+        'sub' => 'เลือกสังกัดรองก่อน · ต้องเลือกเมื่อสังกัดรองนั้นมีสังกัดย่อย',
+    ][$level];
+    if ($locked) {
+        $help = 'กำหนดโดยงานบริหารงานบุคคล';
+    }
+
+    return '<div class="col-12 col-md-6 col-lg-4">'
+        . '<label class="form-label" for="f-' . $name . '">' . e($label)
+        . ' <span class="text-danger' . ($required ? '' : ' d-none') . '"' . ($level === 'sub' ? ' data-aff-sub-required' : '') . '>*</span></label>'
+        . '<select id="f-' . $name . '" name="' . $name . '" class="form-select' . ($error ? ' is-invalid' : '') . '"'
+        . ' data-aff="' . $level . '"' . ($required ? ' required' : '') . ($locked || ($level === 'sub' && !$hasSub && $value === '') ? ' disabled' : '')
+        . ($locked ? ' data-aff-locked' : '') . '>' . $opts . '</select>'
+        . ($error ? '<div class="invalid-feedback">' . e($error) . '</div>' : '')
+        . '<div class="form-text">' . e($help) . '</div></div>';
+};
 $statusValue = $val('status') !== '' ? $val('status') : 'active';
 // ข้อมูลการศึกษา: กรอกผิดแล้วกลับมาแสดงค่าที่กรอกไว้ / เพิ่มใหม่เริ่มด้วยแถวว่าง 1 แถว
 $eduRows = $hasOld
@@ -109,7 +131,7 @@ $action = url($isEdit ? '/personnel/' . (int) $employee['id'] : '/personnel');
 <a href="<?= e(url($isEdit ? '/personnel/' . (int) $employee['id'] : '/personnel')) ?>" class="btn btn-link px-0 mb-2"><i class="bi bi-arrow-left"></i> กลับ</a>
 <h1 class="h4 mb-3"><?= $isEdit ? ($selfOnly ? 'แก้ไขข้อมูลส่วนตัวของฉัน' : 'แก้ไขข้อมูลบุคลากร') : 'เพิ่มบุคลากร' ?></h1>
 <?php if ($selfOnly): ?>
-  <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>แก้ไขได้เฉพาะข้อมูลส่วนบุคคล ข้อมูลการศึกษา เลขทะเบียนผู้คัดกรอง และใบประกอบวิชาชีพครู · ตำแหน่ง ฝ่าย/งาน วันที่ปฏิบัติงาน และสถานะ แก้ไขโดยงานบริหารงานบุคคล</div>
+  <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>แก้ไขได้เฉพาะข้อมูลส่วนบุคคล ข้อมูลการศึกษา เลขทะเบียนผู้คัดกรอง และใบประกอบวิชาชีพครู · ตำแหน่ง สังกัด วันที่ปฏิบัติงาน และสถานะ แก้ไขโดยงานบริหารงานบุคคล</div>
 <?php endif; ?>
 
 <form method="post" action="<?= e($action) ?>" novalidate>
@@ -163,12 +185,9 @@ $action = url($isEdit ? '/personnel/' . (int) $employee['id'] : '/personnel');
         <?= $field('academic_rank', ['max' => 100, 'list' => 'rank-options']) ?>
         <?= $field('employment_type', ['type' => 'select', 'required' => true, 'options' => UserService::EMPLOYMENT_TYPES,
             'value' => $val('employment_type') !== '' ? $val('employment_type') : 'civil_servant']) ?>
-        <?= $field('department_id', ['type' => 'select', 'required' => true, 'options' => ['' => '-- เลือก --'] + $departmentOptions,
-            'help' => 'ฝ่ายที่สังกัด 1 ฝ่าย']) ?>
-        <?= $field('service_unit_id', ['type' => 'select', 'options' => $unitOptions, 'locked' => !$canSetServiceUnit,
-            'help' => !$canSetServiceUnit ? 'กำหนดโดยงานบุคคล'
-                : ($unitOptions === [] ? 'ยังไม่มีหน่วยบริการ: เพิ่มที่ ข้อมูลพื้นฐาน > ข้อมูลฝ่าย/งาน (ประเภท "หน่วยบริการ/หน่วยย่อย" สังกัด "งานหน่วยบริการ")'
-                : 'หน่วยบริการที่สังกัดเพิ่มเติม 1 หน่วย (ถ้ามี)')]) ?>
+        <?= $affSelect('main') ?>
+        <?= $affSelect('secondary') ?>
+        <?= $affSelect('sub') ?>
         <?= $field('screener_reg_no', ['max' => 50, 'help' => 'สำหรับครูที่ขึ้นทะเบียนเป็นผู้คัดกรองคนพิการ']) ?>
         <?= $field('license_no', ['max' => 50]) ?>
         <?php $license = PersonnelService::licenseStatus($val('license_expiry_date')); ?>

@@ -5,7 +5,7 @@ use Modules\CoreAdmin\Services\PersonnelService;
 use Modules\CoreAdmin\Services\UserService;
 
 /** @var array|null $preview */
-/** @var array $departments */
+/** @var array{main: list<array>, secondary: list<array>, sub: list<array>} $affiliations สังกัดที่เปิดใช้งาน */
 ?>
 <a href="<?= e(url('/personnel')) ?>" class="btn btn-link px-0 mb-2"><i class="bi bi-arrow-left"></i> กลับ</a>
 <h1 class="h4 mb-3">นำเข้าข้อมูลบุคลากร (CSV)</h1>
@@ -42,7 +42,7 @@ use Modules\CoreAdmin\Services\UserService;
         <div class="card-body small">
           <a href="<?= e(url('/personnel/import/template')) ?>" class="btn btn-sm btn-outline-success mb-2"><i class="bi bi-download me-1"></i>ดาวน์โหลดไฟล์ต้นแบบ</a>
           <ul class="mb-2 ps-3">
-            <li>จำเป็น (<span class="text-danger">*</span>): <code>first_name</code>, <code>last_name</code>, <code>department_code</code> — คอลัมน์อื่นเว้นว่างได้</li>
+            <li>จำเป็น (<span class="text-danger">*</span>): <code>first_name</code>, <code>last_name</code> · บุคลากรใหม่ต้องระบุ <code>affiliation_main</code> และ <code>affiliation_secondary</code> (และ <code>affiliation_sub</code> เมื่อสังกัดรองนั้นมีสังกัดย่อย) — คอลัมน์อื่นเว้นว่างได้</li>
             <li><code>employee_code</code>: <strong>เว้นว่าง</strong> = บุคลากรใหม่ (ระบบสร้างรหัสให้อัตโนมัติ) / ใส่รหัสเดิม = แก้ไขบุคลากรรายนั้น</li>
             <li>แถวที่ 2 ของไฟล์ต้นแบบเป็น<strong>แถวตัวอย่าง ให้ลบออก</strong>ก่อนนำเข้า (หัวคอลัมน์แถวแรกห้ามแก้ไข)</li>
             <li>วันที่: <code>2568-05-16</code> หรือ <code>16/05/2568</code> (พ.ศ. หรือ ค.ศ.)</li>
@@ -64,8 +64,9 @@ use Modules\CoreAdmin\Services\UserService;
             ];
             $hints = [
                 'employee_code' => 'ว่าง = บุคลากรใหม่',
-                'department_code' => 'รหัสหรือชื่อฝ่าย/งาน (รายการด้านล่าง)',
-                'service_unit_code' => 'รหัสหรือชื่อหน่วยบริการ (รายการด้านล่าง)',
+                'affiliation_main' => 'ชื่อสังกัดหลัก (รายการด้านล่าง)',
+                'affiliation_secondary' => 'ชื่อสังกัดรอง (รายการด้านล่าง)',
+                'affiliation_sub' => 'ชื่อสังกัดย่อยภายใต้สังกัดรองในแถวเดียวกัน (รายการด้านล่าง)',
                 'employment_type' => 'ว่าง = ข้าราชการ',
                 'position' => 'ข้อความ เช่น ' . implode(', ', PersonnelService::POSITIONS) . ' (ชื่อตำแหน่งเดิม เช่น ผู้อำนวยการ ครูอัตราจ้าง แปลงเป็นชื่อใหม่ให้อัตโนมัติ)',
                 'first_position' => 'ข้อความ ใช้ชื่อตำแหน่งเดียวกับ position',
@@ -74,8 +75,9 @@ use Modules\CoreAdmin\Services\UserService;
                 'email' => 'ห้ามซ้ำกับบุคลากรอื่น',
             ];
             $labels = PersonnelService::LABELS + [
-                'department_code' => PersonnelService::LABELS['department_id'],
-                'service_unit_code' => PersonnelService::LABELS['service_unit_id'],
+                'affiliation_main' => PersonnelService::LABELS['affiliation_main_id'],
+                'affiliation_secondary' => PersonnelService::LABELS['affiliation_secondary_id'],
+                'affiliation_sub' => PersonnelService::LABELS['affiliation_sub_id'],
             ];
             ?>
             <table class="table table-sm small mt-2 mb-0">
@@ -97,19 +99,25 @@ use Modules\CoreAdmin\Services\UserService;
               </tbody>
             </table>
           </details>
-          <div class="fw-semibold">รหัสฝ่าย/งาน (department_code)</div>
-          <ul class="mb-0 ps-3">
-            <?php foreach ($departments as $d): ?>
-              <li><code><?= e($d['code']) ?></code> — <?= e($d['name_th']) ?></li>
-            <?php endforeach; ?>
-          </ul>
-          <div class="fw-semibold mt-2">สังกัดรอง: หน่วยบริการ (service_unit_code) — ไม่บังคับ</div>
-          <ul class="mb-0 ps-3">
-            <?php foreach (PersonnelService::serviceUnitOptions() as $u): ?>
-              <li><code><?= e($u['code']) ?></code> — <?= e($u['name_th']) ?></li>
-            <?php endforeach; ?>
-            <?php if (PersonnelService::serviceUnitOptions() === []): ?><li class="text-muted">ยังไม่มีหน่วยบริการที่เปิดใช้งาน</li><?php endif; ?>
-          </ul>
+          <div class="fw-semibold">สังกัด (ชื่อตามเมนู ข้อมูลพื้นฐาน &gt; ข้อมูลฝ่าย)</div>
+          <div class="row g-2">
+            <div class="col-12 col-md-6">
+              <div class="text-muted">affiliation_main — สังกัดหลัก</div>
+              <ul class="mb-0 ps-3">
+                <?php foreach ($affiliations['main'] as $a): ?><li><?= e($a['name_th']) ?></li><?php endforeach; ?>
+              </ul>
+            </div>
+            <div class="col-12 col-md-6">
+              <div class="text-muted">affiliation_secondary → affiliation_sub</div>
+              <ul class="mb-0 ps-3">
+                <?php foreach ($affiliations['secondary'] as $sec): ?>
+                  <?php $subs = array_filter($affiliations['sub'], static fn (array $a): bool => (int) $a['parent_id'] === (int) $sec['id']); ?>
+                  <li><?= e($sec['name_th']) ?><?php if ($subs !== []): ?> → <?= e(implode(', ', array_column($subs, 'name_th'))) ?><?php endif; ?></li>
+                <?php endforeach; ?>
+              </ul>
+            </div>
+          </div>
+          <div class="text-muted mt-2">ไฟล์รุ่นเดิมที่มีคอลัมน์ <code>department_code</code> / <code>service_unit_code</code> ยังใช้ได้ (แปลงผ่านสังกัดที่ผูกฝ่าย/งานไว้)</div>
         </div>
       </div>
     </div>

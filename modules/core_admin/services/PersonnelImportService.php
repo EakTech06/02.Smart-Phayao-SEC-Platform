@@ -24,26 +24,29 @@ final class PersonnelImportService
     private const SESSION_KEY = '_personnel_import';
     private const TTL = 900;
 
-    /** หัวคอลัมน์ของไฟล์ต้นแบบ (department_code ใช้รหัสหรือชื่อฝ่ายก็ได้) */
+    /** หัวคอลัมน์ของไฟล์ต้นแบบ (สังกัดใช้ชื่อตามเมนู ข้อมูลพื้นฐาน > ข้อมูลฝ่าย) */
     public const COLUMNS = [
         'employee_code', 'title_name', 'first_name', 'last_name', 'nickname', 'gender', 'birth_date',
         'position', 'position_number', 'academic_rank', 'employment_type', 'education_level', 'education_major', 'screener_reg_no',
         'license_no', 'license_expiry_date', 'first_position', 'appointment_date',
-        'department_code', 'service_unit_code', 'phone', 'email', 'address', 'start_date', 'end_date', 'status', 'note', 'national_id',
+        'affiliation_main', 'affiliation_secondary', 'affiliation_sub', 'phone', 'email', 'address', 'start_date', 'end_date', 'status', 'note', 'national_id',
     ];
 
     /** หมายเหตุของแถวตัวอย่างในไฟล์ต้นแบบ — ถ้าลืมลบแถวนี้ ระบบจะแจ้งข้อผิดพลาดแทนการสร้างบุคลากรตัวอย่าง */
     public const SAMPLE_NOTE = 'แถวตัวอย่าง - ลบแถวนี้ก่อนนำเข้า';
 
-    /** คอลัมน์ที่ต้องมีในไฟล์ (ค่าว่างไม่ได้) */
-    public const REQUIRED = ['first_name', 'last_name', 'department_code'];
+    /** คอลัมน์ไฟล์รุ่นเดิมที่ยังรับได้: รหัส/ชื่อฝ่าย/งาน และหน่วยบริการ → สังกัดที่ผูกไว้ */
+    public const LEGACY_COLUMNS = ['department_code', 'service_unit_code'];
+
+    /** คอลัมน์ที่ต้องมีในไฟล์ (ค่าว่างไม่ได้) · สังกัดหลัก/สังกัดรอง ต้องระบุสำหรับบุคลากรใหม่ (ตรวจที่ AffiliationService::validate) */
+    public const REQUIRED = ['first_name', 'last_name'];
 
     public static function templateCsv(): string
     {
         $example = [
             '', 'นาง', 'สมใจ', 'ใจดี', 'ใจ', 'หญิง', '2528-04-12', 'ครู', '12345', 'ครูชำนาญการ',
             'ข้าราชการ', 'ปริญญาโท', 'การศึกษาพิเศษ', '', 'ค12345678', '2572-03-31', 'ครูผู้ช่วย', '2555-05-16',
-            'ACADEMIC', 'SU_PONG', '0812345678', 'somjai@py-sec.ac.th', '',
+            'ฝ่ายบริหารวิชาการ', 'ที่หน่วยบริการ', 'หน่วยบริการปง', '0812345678', 'somjai@py-sec.ac.th', '',
             '2555-05-16', '', 'ปฏิบัติงาน', self::SAMPLE_NOTE, '',
         ];
 
@@ -74,7 +77,6 @@ final class PersonnelImportService
                 $data['_absent'] = $absent;
                 $data['_education'] = $education;
                 $data['employee_code'] = $code !== '' ? $code : null; // ว่าง = บุคลากรใหม่ ระบบสร้างรหัสให้
-                PersonnelService::assertDepartmentAllowed((int) $data['department_id']);
 
                 foreach (['employee_code', 'email', 'national_id'] as $key) {
                     $value = $data[$key] ?? null;
@@ -100,13 +102,13 @@ final class PersonnelImportService
                 } elseif (!PersonnelService::canCreate()) {
                     throw new ValidationException(['employee_code' => ['คุณไม่มีสิทธิ์เพิ่มบุคลากรใหม่']]);
                 }
-                // สังกัดหลัก/รอง ตรวจเหมือนตอนบันทึกจริง (คอลัมน์ที่ไม่มีในไฟล์ = ใช้ค่าเดิม)
+                // สังกัด ตรวจเหมือนตอนบันทึกจริง (คอลัมน์ที่ไม่มีในไฟล์ = ใช้ค่าเดิม)
                 $current = $existing !== null ? EmployeeModel::findDetail((int) $existing['id']) : null;
                 $affiliation = $data;
                 foreach ($current !== null ? $data['_absent'] : [] as $field) {
                     $affiliation[$field] = $current[$field] ?? '';
                 }
-                PersonnelService::assertAffiliation($affiliation, $current);
+                PersonnelService::resolveAffiliation($affiliation, $current);
                 $nidHash = !empty($data['national_id'])
                     ? PersonnelService::nationalIdHash((string) preg_replace('/\D/', '', (string) $data['national_id']))
                     : null;
@@ -280,7 +282,7 @@ final class PersonnelImportService
             }
             $record = [];
             foreach ($header as $i => $column) {
-                if (in_array($column, self::COLUMNS, true)) {
+                if (in_array($column, self::COLUMNS, true) || in_array($column, self::LEGACY_COLUMNS, true)) {
                     $record[$column] = trim((string) ($cells[$i] ?? ''));
                 }
             }
@@ -301,10 +303,12 @@ final class PersonnelImportService
         foreach (PersonnelService::FIELDS as $field) {
             $data[$field] = $record[$field] ?? '';
         }
-        $data['_absent'] = array_values(array_diff(PersonnelService::FIELDS, array_keys($record), ['department_id', 'service_unit_id']));
-        if (!array_key_exists('service_unit_code', $record)) {
-            $data['_absent'][] = 'service_unit_id';
-        }
+        [$affiliation, $affiliationAbsent] = self::affiliation($record, $departments);
+        $data = array_merge($data, $affiliation);
+        $data['_absent'] = array_values(array_merge(
+            array_diff(PersonnelService::FIELDS, array_keys($record), array_keys($affiliation)),
+            $affiliationAbsent
+        ));
         $data['employee_code'] = trim((string) ($record['employee_code'] ?? ''));
         $data['national_id'] = $record['national_id'] ?? '';
         $data['employment_type'] = self::mapLabel($data['employment_type'], UserService::EMPLOYMENT_TYPES, 'civil_servant');
@@ -320,17 +324,6 @@ final class PersonnelImportService
             $data['employment_type'] = 'temporary_employee';
         }
 
-        $dept = mb_strtolower(trim((string) ($record['department_code'] ?? '')));
-        $data['department_id'] = $departments[$dept] ?? '';
-        if ($dept !== '' && $data['department_id'] === '') {
-            throw new ValidationException(['department_id' => ['ไม่พบฝ่าย/งาน "' . $record['department_code'] . '"']]);
-        }
-        // สังกัดรอง: รหัสหรือชื่อหน่วยบริการ (ว่าง = ไม่มี)
-        $unit = mb_strtolower(trim((string) ($record['service_unit_code'] ?? '')));
-        $data['service_unit_id'] = $unit !== '' ? ($departments[$unit] ?? null) : '';
-        if ($data['service_unit_id'] === null) {
-            throw new ValidationException(['service_unit_id' => ['ไม่พบหน่วยบริการ "' . $record['service_unit_code'] . '"']]);
-        }
         foreach (['birth_date', 'start_date', 'end_date', 'license_expiry_date', 'appointment_date'] as $field) {
             $data[$field] = self::normalizeDate((string) $data[$field], PersonnelService::LABELS[$field]);
         }
@@ -427,6 +420,99 @@ final class PersonnelImportService
         }
 
         return sprintf('%04d-%02d-%02d', $y, $mo, $d);
+    }
+
+    /**
+     * สังกัดจากไฟล์ (ชื่อตามเมนู ข้อมูลพื้นฐาน > ข้อมูลฝ่าย) → id
+     * ไฟล์รุ่นเดิม: department_code / service_unit_code แปลงผ่านสังกัดหลัก/สังกัดย่อยที่ผูกฝ่าย/งานไว้
+     * คืน [ค่า, ฟิลด์ที่ไม่มีในไฟล์ (คงค่าเดิมเมื่ออัปเดต)]
+     * @return array{0: array<string, string>, 1: list<string>}
+     */
+    private static function affiliation(array $record, array $departments): array
+    {
+        $rows = Database::instance()->fetchAll('SELECT id, level, parent_id, name_th, department_id FROM personnel_affiliations');
+        $key = static fn (string $v): string => mb_strtolower(trim($v));
+        $find = static function (string $level, string $name, ?int $parent = null) use ($rows, $key): ?array {
+            foreach ($rows as $r) {
+                if ($r['level'] === $level && $key((string) $r['name_th']) === $key($name)
+                    && ($parent === null || (int) $r['parent_id'] === $parent)) {
+                    return $r;
+                }
+            }
+
+            return null;
+        };
+        $linked = static function (string $level, int $departmentId) use ($rows): ?array {
+            foreach ($rows as $r) {
+                if ($r['level'] === $level && $r['department_id'] !== null && (int) $r['department_id'] === $departmentId) {
+                    return $r;
+                }
+            }
+
+            return null;
+        };
+        $val = static fn (string $col): string => trim((string) ($record[$col] ?? ''));
+        $out = ['affiliation_main_id' => '', 'affiliation_secondary_id' => '', 'affiliation_sub_id' => ''];
+        $absent = [];
+        $errors = [];
+
+        // สังกัดหลัก
+        if ($val('affiliation_main') !== '') {
+            $main = $find('main', $val('affiliation_main'));
+            if ($main === null) {
+                $errors['affiliation_main_id'][] = 'ไม่พบสังกัดหลัก "' . $val('affiliation_main') . '"';
+            } else {
+                $out['affiliation_main_id'] = (string) $main['id'];
+            }
+        } elseif ($val('department_code') !== '') {
+            $dept = $departments[$key($val('department_code'))] ?? null;
+            $main = $dept !== null ? $linked('main', $dept) : null;
+            if ($main === null) {
+                $errors['affiliation_main_id'][] = 'ฝ่าย/งาน "' . $val('department_code') . '" ไม่ได้ผูกกับสังกัดหลัก — ใช้คอลัมน์ affiliation_main';
+            } else {
+                $out['affiliation_main_id'] = (string) $main['id'];
+            }
+        } elseif (!array_key_exists('affiliation_main', $record) && !array_key_exists('department_code', $record)) {
+            $absent[] = 'affiliation_main_id';
+        }
+
+        // สังกัดรอง + สังกัดย่อย (ย่อยต้องอยู่ภายใต้สังกัดรองในแถวเดียวกัน)
+        if ($val('affiliation_secondary') !== '') {
+            $sec = $find('secondary', $val('affiliation_secondary'));
+            if ($sec === null) {
+                $errors['affiliation_secondary_id'][] = 'ไม่พบสังกัดรอง "' . $val('affiliation_secondary') . '"';
+            } else {
+                $out['affiliation_secondary_id'] = (string) $sec['id'];
+                if ($val('affiliation_sub') !== '') {
+                    $sub = $find('sub', $val('affiliation_sub'), (int) $sec['id']);
+                    if ($sub === null) {
+                        $errors['affiliation_sub_id'][] = 'ไม่พบสังกัดย่อย "' . $val('affiliation_sub') . '" ภายใต้ "' . $sec['name_th'] . '"';
+                    } else {
+                        $out['affiliation_sub_id'] = (string) $sub['id'];
+                    }
+                }
+            }
+        } elseif ($val('affiliation_sub') !== '') {
+            $errors['affiliation_sub_id'][] = 'ระบุ affiliation_secondary (สังกัดรอง) ของสังกัดย่อย "' . $val('affiliation_sub') . '" ด้วย';
+        } elseif ($val('service_unit_code') !== '') {
+            $dept = $departments[$key($val('service_unit_code'))] ?? null;
+            $sub = $dept !== null ? $linked('sub', $dept) : null;
+            if ($sub === null) {
+                $errors['affiliation_sub_id'][] = 'หน่วยบริการ "' . $val('service_unit_code') . '" ไม่ได้ผูกกับสังกัดย่อย — ใช้คอลัมน์ affiliation_secondary / affiliation_sub';
+            } else {
+                $out['affiliation_secondary_id'] = (string) $sub['parent_id'];
+                $out['affiliation_sub_id'] = (string) $sub['id'];
+            }
+        } elseif (!array_key_exists('affiliation_secondary', $record) && !array_key_exists('affiliation_sub', $record)
+            && !array_key_exists('service_unit_code', $record)) {
+            $absent[] = 'affiliation_secondary_id';
+            $absent[] = 'affiliation_sub_id';
+        }
+        if ($errors !== []) {
+            throw new ValidationException($errors);
+        }
+
+        return [$out, $absent];
     }
 
     /** @return array<string, int> code/ชื่อ (ตัวพิมพ์เล็ก) → id */
