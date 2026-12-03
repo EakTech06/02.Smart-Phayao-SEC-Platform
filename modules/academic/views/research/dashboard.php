@@ -195,9 +195,9 @@ $json = static fn (mixed $v): string => json_encode($v, JSON_UNESCAPED_UNICODE |
   </div>
   <div class="col-12 col-xl-6">
     <div class="card shadow-sm h-100">
-      <div class="card-header"><i class="bi bi-people me-1"></i>กลุ่มเป้าหมายของสื่อนวัตกรรม: ตามแผน / ใช้จริง (คน)</div>
-      <div class="card-body"><div class="chart-box" style="height: 380px"><canvas id="chart-media-targets" role="img" aria-label="กราฟแท่งจำนวนกลุ่มเป้าหมายตามแผนเทียบกับใช้จริง แยกตามประเภทความพิการ"></canvas></div>
-        <div class="form-text">นับเป็นจำนวนคนเท่านั้น ไม่มีข้อมูลระบุตัวผู้เรียน · ใช้จริงนับจากรายงานการใช้สื่อที่ส่งแล้ว</div></div>
+      <div class="card-header"><i class="bi bi-people me-1"></i>สื่อนวัตกรรม: จำนวนสื่อ (ชิ้น) / ผู้เรียนที่ใช้จริง (คน)</div>
+      <div class="card-body"><div class="chart-box" style="height: 380px"><canvas id="chart-media-targets" role="img" aria-label="กราฟแท่งจำนวนสื่อและจำนวนผู้เรียนที่ใช้จริง แยกตามประเภทความพิการ"></canvas></div>
+        <div class="form-text">จำนวนสื่อนับตามประเภทความพิการที่ระบุในคู่มือ · ใช้จริงนับจากรายงานการใช้สื่อที่ส่งแล้ว (นับเป็นจำนวนคน ไม่ระบุตัวผู้เรียน)</div></div>
     </div>
   </div>
   <div class="col-12 col-xl-6">

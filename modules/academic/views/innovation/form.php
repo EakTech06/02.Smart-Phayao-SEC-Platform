@@ -2,6 +2,7 @@
 
 use Core\Session;
 use Modules\Academic\Services\ResearchLookup;
+use Modules\Academic\Services\StudentLookup;
 
 /** @var array|null $media */
 /** @var array $types */
@@ -19,7 +20,10 @@ $val = static function (string $key, mixed $default = '') use ($oldInput, $media
 
     return (string) ($media[$key] ?? $default);
 };
-$planned = isset($oldInput['planned']) && is_array($oldInput['planned']) ? $oldInput['planned'] : ($media['targets']['planned'] ?? []);
+$hasOldTypes = array_key_exists('disability_types', $oldInput) || array_key_exists('title', $oldInput);
+$selectedTypes = array_map('strval', $hasOldTypes ? (array) ($oldInput['disability_types'] ?? []) : ($media['disabilities']['types'] ?? []));
+$selectedSubtypes = array_map('strval', $hasOldTypes ? (array) ($oldInput['disability_subtypes'] ?? []) : ($media['disabilities']['subtypes'] ?? []));
+$isMultiple = in_array(ResearchLookup::MULTIPLE, $selectedTypes, true);
 $field = static function (string $name): array {
     $err = error_for($name);
 
@@ -93,11 +97,36 @@ $action = $isEdit ? url('/academic/innovation/media/' . (int) $media['id']) : ur
       <?= $msg ?>
     </div>
 
-    <div class="col-12 col-lg-8">
-      <div class="form-label fw-semibold">จำนวนกลุ่มเป้าหมายที่วางแผนไว้ แยกตาม 9 ประเภทความพิการ <span class="text-danger">*</span></div>
-      <?php $name = 'planned'; $values = $planned; $compare = null; require __DIR__ . '/_targets.php'; ?>
-      <div class="form-text">กรอกเฉพาะประเภทที่มีกลุ่มเป้าหมาย · เก็บเป็นจำนวนเท่านั้น ไม่เก็บชื่อผู้เรียน</div>
-    </div>
+    <fieldset class="col-12" aria-describedby="m-dis-hint">
+      <?php [$cls, $msg] = $field('disability_types'); ?>
+      <legend class="form-label fw-semibold fs-6 mb-1">ประเภทความพิการที่ใช้กับสื่อ <span class="text-danger">*</span> <span class="fw-normal small text-body-secondary">(เลือกได้มากกว่า 1 ประเภท)</span></legend>
+      <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-1">
+        <?php foreach (StudentLookup::DISABILITY_TYPES as $k => $label): ?>
+          <div class="col"><div class="form-check">
+            <input class="form-check-input<?= $cls ?>" type="checkbox" name="disability_types[]" value="<?= e($k) ?>" id="m-dis-<?= e($k) ?>" data-disability-check<?= in_array($k, $selectedTypes, true) ? ' checked' : '' ?>>
+            <label class="form-check-label" for="m-dis-<?= e($k) ?>"><?= e($label) ?></label>
+          </div></div>
+        <?php endforeach; ?>
+      </div>
+      <div class="form-text" id="m-dis-hint">เก็บเฉพาะประเภทความพิการที่ใช้กับสื่อ ไม่เก็บจำนวนหรือชื่อผู้เรียน</div>
+      <?= $msg ?>
+    </fieldset>
+
+    <fieldset class="col-12" data-disability-multiple<?= $isMultiple ? '' : ' hidden' ?>>
+      <?php [$cls, $msg] = $field('disability_subtypes'); ?>
+      <div class="border rounded-3 p-3 bg-body-tertiary">
+        <legend class="form-label fw-semibold fs-6 mb-1">บุคคลพิการซ้อน: ประกอบด้วยความพิการประเภทใด <span class="text-danger">*</span> <span class="fw-normal small text-body-secondary">(เลือกอย่างน้อย <?= ResearchLookup::MULTIPLE_MIN ?> ประเภท)</span></legend>
+        <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-1">
+          <?php foreach (ResearchLookup::multipleSubtypes() as $k => $label): ?>
+            <div class="col"><div class="form-check">
+              <input class="form-check-input<?= $cls ?>" type="checkbox" name="disability_subtypes[]" value="<?= e($k) ?>" id="m-sub-<?= e($k) ?>"<?= in_array($k, $selectedSubtypes, true) ? ' checked' : '' ?><?= $isMultiple ? '' : ' disabled' ?>>
+              <label class="form-check-label" for="m-sub-<?= e($k) ?>"><?= e(str_replace('บกพร่อง', '', $label)) ?></label>
+            </div></div>
+          <?php endforeach; ?>
+        </div>
+        <?= $msg ?>
+      </div>
+    </fieldset>
 
     <?php if (!$isEdit): ?>
       <div class="col-12">

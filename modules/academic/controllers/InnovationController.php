@@ -248,7 +248,7 @@ final class InnovationController extends Controller
         ]);
     }
 
-    /** @return array{title: string, type_id: int, academic_year_id: int, semester: int, plan_start: string, plan_end: string, planned: array<string, int>} */
+    /** @return array{title: string, type_id: int, academic_year_id: int, semester: int, plan_start: string, plan_end: string, disabilities: array{types: list<string>, subtypes: list<string>}} */
     private function manualData(?array $media): array
     {
         $v = $this->validate([
@@ -275,9 +275,18 @@ final class InnovationController extends Controller
         if ($v['plan_end'] < $v['plan_start']) {
             $errors['plan_end'][] = 'วันสิ้นสุดต้องไม่ก่อนวันเริ่มใช้สื่อ';
         }
-        [$planned, $countError] = $this->counts('planned');
-        if ($countError !== null) {
-            $errors['planned'][] = $countError;
+        // ประเภทความพิการที่ใช้กับสื่อ: อย่างน้อย 1 ประเภท / บุคคลพิการซ้อน ต้องระบุประเภทย่อยอย่างน้อย 2 ประเภท
+        $types = array_values(array_intersect(array_keys(StudentLookup::DISABILITY_TYPES),
+            array_map('strval', (array) $this->request->input('disability_types', []))));
+        $subtypes = [];
+        if ($types === []) {
+            $errors['disability_types'][] = 'กรุณาเลือกประเภทความพิการที่ใช้กับสื่ออย่างน้อย 1 ประเภท';
+        } elseif (in_array(ResearchLookup::MULTIPLE, $types, true)) {
+            $subtypes = array_values(array_intersect(array_keys(ResearchLookup::multipleSubtypes()),
+                array_map('strval', (array) $this->request->input('disability_subtypes', []))));
+            if (count($subtypes) < ResearchLookup::MULTIPLE_MIN) {
+                $errors['disability_subtypes'][] = 'บุคคลพิการซ้อน: กรุณาเลือกประเภทความพิการอย่างน้อย ' . ResearchLookup::MULTIPLE_MIN . ' ประเภท';
+            }
         }
         if ($errors !== []) {
             throw new ValidationException($errors);
@@ -290,7 +299,7 @@ final class InnovationController extends Controller
             'semester' => (int) $v['semester'],
             'plan_start' => (string) $v['plan_start'],
             'plan_end' => (string) $v['plan_end'],
-            'planned' => $planned,
+            'disabilities' => ['types' => $types, 'subtypes' => $subtypes],
         ];
     }
 
@@ -307,7 +316,7 @@ final class InnovationController extends Controller
         if ($v['actual_start'] > date('Y-m-d')) {
             $errors['actual_start'][] = 'วันเริ่มใช้สื่อจริงต้องไม่เป็นวันในอนาคต';
         }
-        [$actual, $countError] = $this->counts('actual');
+        [$actual, $countError] = $this->counts('actual', InnovationService::disabilities((int) $media['id'])['types']);
         if ($countError !== null) {
             $errors['actual'][] = $countError;
         }
@@ -318,12 +327,16 @@ final class InnovationController extends Controller
         return ['actual_start' => (string) $v['actual_start'], 'actual_end' => (string) $v['actual_end'], 'actual' => $actual];
     }
 
-    /** จำนวนกลุ่มเป้าหมายแยกตาม 9 ประเภทความพิการ @return array{0: array<string, int>, 1: ?string} */
-    private function counts(string $key): array
+    /**
+     * จำนวนผู้เรียนที่ใช้จริงแยกตามประเภทความพิการ (รับเฉพาะประเภทที่เลือกในคู่มือ ถ้าไม่มีข้อมูลประเภท = ทั้ง 9 ประเภท)
+     * @param list<string> $allowed
+     * @return array{0: array<string, int>, 1: ?string}
+     */
+    private function counts(string $key, array $allowed = []): array
     {
         $input = (array) $this->request->input($key, []);
         $counts = [];
-        foreach (array_keys(StudentLookup::DISABILITY_TYPES) as $type) {
+        foreach ($allowed !== [] ? $allowed : array_keys(StudentLookup::DISABILITY_TYPES) as $type) {
             $raw = trim((string) ($input[$type] ?? ''));
             if ($raw === '') {
                 continue;

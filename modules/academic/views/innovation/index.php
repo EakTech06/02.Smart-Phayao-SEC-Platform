@@ -111,7 +111,8 @@ $today = date('Y-m-d');
           <?php if (!$mine): ?><th scope="col">ผู้จัดทำ</th><?php endif; ?>
           <th scope="col">ประเภท</th>
           <th scope="col" class="text-nowrap">ปี/ภาคเรียน</th>
-          <th scope="col" class="text-end text-nowrap">กลุ่มเป้าหมาย<br><span class="fw-normal small">แผน/จริง</span></th>
+          <th scope="col">ประเภทความพิการ</th>
+          <th scope="col" class="text-end text-nowrap">ใช้จริง<br><span class="fw-normal small">(คน)</span></th>
           <th scope="col">สถานะ</th>
           <th scope="col" class="text-nowrap">อัปเดตล่าสุด</th>
         </tr></thead>
@@ -131,7 +132,8 @@ $today = date('Y-m-d');
               <?php if (!$mine): ?><td><?= e($m['owner_name']) ?></td><?php endif; ?>
               <td class="small"><?= e($m['type_name']) ?></td>
               <td class="small text-nowrap"><?= e((string) $m['year_be']) ?>/<?= (int) $m['semester'] ?></td>
-              <td class="small text-end text-nowrap"><?= number_format((int) $m['planned_total']) ?> / <?= (int) $m['report_version'] > 0 ? number_format((int) $m['actual_total']) : '-' ?></td>
+              <td class="small"><?= e(\Modules\Academic\Services\InnovationService::disabilityText($m['disabilities'])) ?></td>
+              <td class="small text-end text-nowrap"><?= (int) $m['report_version'] > 0 ? number_format((int) $m['actual_total']) : '-' ?></td>
               <td><?= InnovationLookup::statusBadge((string) $m['status']) ?></td>
               <td class="small text-nowrap text-body-secondary"><?= e(time_ago($m['status_changed_at'] ?? $m['created_at'])) ?></td>
             </tr>

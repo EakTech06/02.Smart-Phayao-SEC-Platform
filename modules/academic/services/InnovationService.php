@@ -75,22 +75,52 @@ final class InnovationService
         );
         if ($media !== null) {
             $media['targets'] = self::targets((int) $media['id']);
+            $media['disabilities'] = self::disabilities((int) $media['id']);
         }
 
         return $media;
     }
 
-    /** @return array{planned: array<string, int>, actual: array<string, int>} */
+
+    /** จำนวนใช้จริงแยกตามประเภทความพิการ (รายงานการใช้สื่อ) @return array{actual: array<string, int>} */
     public static function targets(int $mediaId): array
     {
-        $out = ['planned' => [], 'actual' => []];
+        $out = ['actual' => []];
         foreach (Database::instance()->fetchAll(
-            'SELECT phase, disability_type, target_count FROM innovation_targets WHERE media_id = ?', [$mediaId]
+            "SELECT disability_type, target_count FROM innovation_targets WHERE media_id = ? AND phase = 'actual'", [$mediaId]
         ) as $r) {
-            $out[$r['phase']][$r['disability_type']] = (int) $r['target_count'];
+            $out['actual'][$r['disability_type']] = (int) $r['target_count'];
         }
 
         return $out;
+    }
+
+    /** ประเภทความพิการที่ใช้กับสื่อ @return array{types: list<string>, subtypes: list<string>} */
+    public static function disabilities(int $mediaId): array
+    {
+        $out = ['types' => [], 'subtypes' => []];
+        foreach (Database::instance()->fetchAll(
+            'SELECT disability_type, is_subtype FROM innovation_disabilities WHERE media_id = ?', [$mediaId]
+        ) as $r) {
+            $out[(int) $r['is_subtype'] === 1 ? 'subtypes' : 'types'][] = (string) $r['disability_type'];
+        }
+        $order = array_flip(array_keys(StudentLookup::DISABILITY_TYPES));
+        foreach ($out as &$list) {
+            usort($list, static fn (string $a, string $b): int => ($order[$a] ?? 99) <=> ($order[$b] ?? 99));
+        }
+
+        return $out;
+    }
+
+    /** ข้อความ เช่น "ทางการเห็น, บุคคลพิการซ้อน (ทางการได้ยิน, ทางสติปัญญา)" */
+    public static function disabilityText(array $disabilities): string
+    {
+        $parts = array_map(
+            static fn (string $t): string => ResearchLookup::disabilityText($t, $t === ResearchLookup::MULTIPLE ? $disabilities['subtypes'] : []),
+            $disabilities['types']
+        );
+
+        return $parts === [] ? '-' : implode(', ', $parts);
     }
 
     /** @param array{q?: string, year_id?: int, semester?: int, media_type_id?: int, disability?: string, status?: string} $filters */
@@ -109,7 +139,7 @@ final class InnovationService
         $rows = Database::instance()->fetchAll(
             'SELECT m.id, m.title, m.status, m.semester, m.plan_start, m.plan_end, m.report_due_on, m.manual_version, m.report_version,
                     m.status_changed_at, m.created_at, m.owner_user_id, t.name AS type_name, y.year_be, ' . self::OWNER_NAME_SQL . ' AS owner_name,
-                    (SELECT COALESCE(SUM(target_count), 0) FROM innovation_targets x WHERE x.media_id = m.id AND x.phase = \'planned\') AS planned_total,
+                    (SELECT GROUP_CONCAT(CONCAT(x.is_subtype, \':\', x.disability_type)) FROM innovation_disabilities x WHERE x.media_id = m.id) AS disability_codes,
                     (SELECT COALESCE(SUM(target_count), 0) FROM innovation_targets x WHERE x.media_id = m.id AND x.phase = \'actual\') AS actual_total
              FROM innovation_media m
              JOIN research_types t ON t.id = m.type_id
@@ -121,6 +151,20 @@ final class InnovationService
              LIMIT ' . max(1, min(2000, $limit)),
             $params
         );
+        foreach ($rows as &$row) {
+            $d = ['types' => [], 'subtypes' => []];
+            foreach (array_filter(explode(',', (string) ($row['disability_codes'] ?? ''))) as $code) {
+                [$sub, $type] = array_pad(explode(':', $code, 2), 2, '');
+                $d[$sub === '1' ? 'subtypes' : 'types'][] = $type;
+            }
+            $order = array_flip(array_keys(StudentLookup::DISABILITY_TYPES));
+            foreach ($d as &$list) {
+                usort($list, static fn (string $a, string $b): int => ($order[$a] ?? 99) <=> ($order[$b] ?? 99));
+            }
+            unset($list);
+            $row['disabilities'] = $d;
+        }
+        unset($row);
 
         return $rows;
     }
@@ -143,7 +187,7 @@ final class InnovationService
             }
         }
         if (($filters['disability'] ?? '') !== '') {
-            $where[] = "EXISTS (SELECT 1 FROM innovation_targets d WHERE d.media_id = m.id AND d.phase = 'planned' AND d.target_count > 0 AND d.disability_type = ?)";
+            $where[] = 'EXISTS (SELECT 1 FROM innovation_disabilities d WHERE d.media_id = m.id AND d.disability_type = ?)';
             $params[] = $filters['disability'];
         }
 
@@ -220,7 +264,7 @@ final class InnovationService
 
     // ---------------------------------------------------------------- ระยะที่ 1: คู่มือ
 
-    /** @param array{title: string, type_id: int, academic_year_id: int, semester: int, plan_start: string, plan_end: string, planned: array<string, int>} $data */
+    /** @param array{title: string, type_id: int, academic_year_id: int, semester: int, plan_start: string, plan_end: string, disabilities: array{types: list<string>, subtypes: list<string>}} $data */
     public static function create(array $data, array $file): int
     {
         $id = Database::instance()->transaction(static function (Database $db) use ($data, $file): int {
@@ -235,7 +279,7 @@ final class InnovationService
                 'status' => 'draft',
                 'status_changed_at' => Database::now(),
             ]);
-            self::saveTargets($db, $id, 'planned', $data['planned']);
+            self::saveDisabilities($db, $id, $data['disabilities']);
             self::log($db, $id, 'manual', null, 'draft', null, null);
             self::storeVersion($db, $id, 'manual', 1, $file, 'ฉบับแรก');
 
@@ -253,11 +297,11 @@ final class InnovationService
             $db->update('innovation_media', array_intersect_key($data, array_flip(
                 ['title', 'type_id', 'academic_year_id', 'semester', 'plan_start', 'plan_end']
             )), ['id' => (int) $media['id']]);
-            self::saveTargets($db, (int) $media['id'], 'planned', $data['planned']);
+            self::saveDisabilities($db, (int) $media['id'], $data['disabilities']);
         });
         Audit::log('innovation.updated', 'academic', 'innovation_media', (int) $media['id'],
-            array_intersect_key($media, array_flip(['title', 'type_id', 'academic_year_id', 'semester', 'plan_start', 'plan_end'])),
-            array_diff_key($data, ['planned' => true]));
+            array_intersect_key($media, array_flip(['title', 'type_id', 'academic_year_id', 'semester', 'plan_start', 'plan_end', 'disabilities'])),
+            $data);
     }
 
     // ---------------------------------------------------------------- ระยะที่ 2: รายงาน
@@ -646,23 +690,24 @@ final class InnovationService
             }
         }
 
-        // จำนวนชิ้น/จำนวนกลุ่มเป้าหมาย แยกตามประเภทความพิการ (ตามแผน และใช้จริง)
+        // จำนวนชิ้นสื่อแยกตามประเภทความพิการที่ใช้กับสื่อ + จำนวนคนใช้จริง (รายงานการใช้สื่อ)
         $disabilities = array_fill_keys(array_keys(StudentLookup::DISABILITY_TYPES), 0);
-        $planned = $disabilities;
         $actual = $disabilities;
         foreach ($db->fetchAll(
-            "SELECT d.phase, d.disability_type, COUNT(*) AS n, SUM(d.target_count) AS total
-             FROM innovation_targets d JOIN innovation_media m ON m.id = d.media_id
-             WHERE {$sqlWhere} AND m.status <> 'draft' AND d.target_count > 0 GROUP BY d.phase, d.disability_type",
+            "SELECT d.disability_type, COUNT(*) AS n FROM innovation_disabilities d JOIN innovation_media m ON m.id = d.media_id
+             WHERE {$sqlWhere} AND m.status <> 'draft' AND d.is_subtype = 0 GROUP BY d.disability_type",
             $params
         ) as $r) {
-            if (!isset($disabilities[$r['disability_type']])) {
-                continue;
-            }
-            if ($r['phase'] === 'planned') {
+            if (isset($disabilities[$r['disability_type']])) {
                 $disabilities[$r['disability_type']] = (int) $r['n'];
-                $planned[$r['disability_type']] = (int) $r['total'];
-            } else {
+            }
+        }
+        foreach ($db->fetchAll(
+            "SELECT d.disability_type, SUM(d.target_count) AS total FROM innovation_targets d JOIN innovation_media m ON m.id = d.media_id
+             WHERE {$sqlWhere} AND m.status <> 'draft' AND d.phase = 'actual' AND d.target_count > 0 GROUP BY d.disability_type",
+            $params
+        ) as $r) {
+            if (isset($actual[$r['disability_type']])) {
                 $actual[$r['disability_type']] = (int) $r['total'];
             }
         }
@@ -684,7 +729,7 @@ final class InnovationService
             'types' => array_values(array_filter($types, static fn (array $t): bool => $t['active'] || $t['count'] > 0)),
             'disabilities' => $disabilities,
             'targets' => array_map(
-                static fn (string $k): array => ['key' => $k, 'label' => StudentLookup::DISABILITY_TYPES[$k], 'planned' => $planned[$k], 'actual' => $actual[$k]],
+                static fn (string $k): array => ['key' => $k, 'label' => StudentLookup::DISABILITY_TYPES[$k], 'media' => $disabilities[$k], 'actual' => $actual[$k]],
                 array_keys(StudentLookup::DISABILITY_TYPES)
             ),
         ];
@@ -703,6 +748,18 @@ final class InnovationService
     }
 
     /** @param array<string, int> $counts */
+    /** @param array{types: list<string>, subtypes: list<string>} $d */
+    private static function saveDisabilities(Database $db, int $mediaId, array $d): void
+    {
+        $db->delete('innovation_disabilities', ['media_id' => $mediaId]);
+        foreach ($d['types'] as $type) {
+            $db->insert('innovation_disabilities', ['media_id' => $mediaId, 'disability_type' => $type, 'is_subtype' => 0]);
+        }
+        foreach (in_array(ResearchLookup::MULTIPLE, $d['types'], true) ? $d['subtypes'] : [] as $type) {
+            $db->insert('innovation_disabilities', ['media_id' => $mediaId, 'disability_type' => $type, 'is_subtype' => 1]);
+        }
+    }
+
     private static function saveTargets(Database $db, int $mediaId, string $phase, array $counts): void
     {
         $db->delete('innovation_targets', ['media_id' => $mediaId, 'phase' => $phase]);

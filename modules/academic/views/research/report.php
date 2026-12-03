@@ -246,26 +246,25 @@ $swatch = static fn (string $color): string => '<span class="legend-swatch" styl
           <?php endforeach; ?>
         </tbody>
       </table>
-      <div class="small text-muted">งาน 1 ชิ้นระบุได้หลายประเภทความพิการ ผลรวมจึงอาจมากกว่าจำนวนชิ้นงาน · สื่อนวัตกรรมนับตามกลุ่มเป้าหมายที่วางแผนไว้</div>
+      <div class="small text-muted">งาน 1 ชิ้นระบุได้หลายประเภทความพิการ ผลรวมจึงอาจมากกว่าจำนวนชิ้นงาน · สื่อนวัตกรรมนับตามประเภทความพิการที่ใช้กับสื่อ</div>
     </section>
 
     <!-- 7. กลุ่มเป้าหมายของสื่อ -->
     <section class="report-section mb-4">
-      <h3 class="h6 fw-semibold border-bottom pb-1">7. กลุ่มเป้าหมายของสื่อนวัตกรรม: ตามแผน เทียบกับ ใช้จริง (คน)</h3>
+      <h3 class="h6 fw-semibold border-bottom pb-1">7. กลุ่มเป้าหมายของสื่อนวัตกรรม: ผู้เรียนที่ใช้จริง (คน)</h3>
       <div class="mb-2"><?= SvgChart::bars(array_column($m['targets'], 'label'), [
-          ['name' => 'ตามแผน', 'values' => array_column($m['targets'], 'planned'), 'color' => SvgChart::color(9)],
-          ['name' => 'ใช้จริง', 'values' => array_column($m['targets'], 'actual'), 'color' => SvgChart::color(2)],
-      ], 'กราฟแท่งคู่จำนวนกลุ่มเป้าหมายตามแผนเทียบกับใช้จริง', 680) ?></div>
-      <?php $tp = array_sum(array_column($m['targets'], 'planned')); $ta = array_sum(array_column($m['targets'], 'actual')); ?>
+          ['name' => 'ใช้จริง (คน)', 'values' => array_column($m['targets'], 'actual'), 'color' => SvgChart::color(2)],
+      ], 'กราฟแท่งจำนวนผู้เรียนที่ใช้สื่อจริงแยกตามประเภทความพิการ', 680) ?></div>
       <table class="table table-sm table-bordered align-middle report-table mb-0">
-        <thead class="table-light"><tr><th>ประเภทความพิการ</th><th class="text-end">ตามแผน</th><th class="text-end">ใช้จริง</th><th class="text-end">ร้อยละของแผน</th></tr></thead>
+        <thead class="table-light"><tr><th>ประเภทความพิการ</th><th class="text-end">จำนวนสื่อ (ชิ้น)</th><th class="text-end">ใช้จริง (คน)</th></tr></thead>
         <tbody>
           <?php foreach ($m['targets'] as $t): ?>
-            <tr><td><?= e($t['label']) ?></td><td class="text-end"><?= $t['planned'] ?></td><td class="text-end"><?= $t['actual'] ?></td><td class="text-end"><?= $pct($t['actual'], $t['planned']) ?></td></tr>
+            <tr><td><?= e($t['label']) ?></td><td class="text-end"><?= $t['media'] ?></td><td class="text-end"><?= $t['actual'] ?></td></tr>
           <?php endforeach; ?>
         </tbody>
-        <tfoot><tr class="fw-bold"><td>รวม</td><td class="text-end"><?= $tp ?></td><td class="text-end"><?= $ta ?></td><td class="text-end"><?= $pct($ta, $tp) ?></td></tr></tfoot>
+        <tfoot><tr class="fw-bold"><td>รวมผู้เรียนที่ใช้จริง</td><td></td><td class="text-end"><?= array_sum(array_column($m['targets'], 'actual')) ?></td></tr></tfoot>
       </table>
+      <div class="small text-muted">จำนวนสื่อนับตามประเภทความพิการที่ระบุในคู่มือ (สื่อ 1 ชิ้นใช้ได้หลายประเภท) · ใช้จริงนับจากรายงานการใช้สื่อ</div>
     </section>
 
     <!-- 8. ปีการศึกษา -->

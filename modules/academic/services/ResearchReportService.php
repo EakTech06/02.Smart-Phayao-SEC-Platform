@@ -123,28 +123,30 @@ final class ResearchReportService
             }
         }
 
+        // จำนวนชิ้นสื่อตามประเภทความพิการที่ใช้กับสื่อ (คู่มือ) + จำนวนคนใช้จริง (รายงานการใช้สื่อ)
         $disabilities = [];
-        $planned = array_fill_keys(array_keys(StudentLookup::DISABILITY_TYPES), 0);
-        $actual = $planned;
+        $actual = array_fill_keys(array_keys(StudentLookup::DISABILITY_TYPES), 0);
         foreach ($db->fetchAll(
-            "SELECT d.phase, d.disability_type, COUNT(*) AS n, SUM(d.target_count) AS total
-             FROM innovation_targets d JOIN innovation_media m ON m.id = d.media_id
-             WHERE {$where} AND d.target_count > 0 GROUP BY d.phase, d.disability_type",
+            "SELECT d.disability_type, COUNT(*) AS n FROM innovation_disabilities d JOIN innovation_media m ON m.id = d.media_id
+             WHERE {$where} AND d.is_subtype = 0 GROUP BY d.disability_type",
             $params
         ) as $r) {
-            if (!isset($planned[$r['disability_type']])) {
-                continue;
-            }
-            if ($r['phase'] === 'planned') {
+            if (isset($actual[$r['disability_type']])) {
                 $disabilities[$r['disability_type']] = (int) $r['n'];
-                $planned[$r['disability_type']] = (int) $r['total'];
-            } else {
+            }
+        }
+        foreach ($db->fetchAll(
+            "SELECT d.disability_type, SUM(d.target_count) AS total FROM innovation_targets d JOIN innovation_media m ON m.id = d.media_id
+             WHERE {$where} AND d.phase = 'actual' AND d.target_count > 0 GROUP BY d.disability_type",
+            $params
+        ) as $r) {
+            if (isset($actual[$r['disability_type']])) {
                 $actual[$r['disability_type']] = (int) $r['total'];
             }
         }
         $targets = [];
         foreach (StudentLookup::DISABILITY_TYPES as $k => $label) {
-            $targets[] = ['key' => $k, 'label' => $label, 'planned' => $planned[$k], 'actual' => $actual[$k]];
+            $targets[] = ['key' => $k, 'label' => $label, 'media' => $disabilities[$k] ?? 0, 'actual' => $actual[$k]];
         }
 
         $overdue = (int) $db->fetchColumn(
@@ -260,12 +262,11 @@ final class ResearchReportService
         foreach ($report['years'] as $y) {
             $years[] = [$y['label'], $y['research'], $y['research_approved'], $y['media'], $y['media_completed']];
         }
-        $targets = [...$head, ['จำนวนกลุ่มเป้าหมายของสื่อ: ตามแผน เทียบกับ ใช้จริง (คน)'], ['ประเภทความพิการ', 'ตามแผน', 'ใช้จริง', 'ร้อยละของแผน']];
+        $targets = [...$head, ['กลุ่มเป้าหมายของสื่อนวัตกรรม แยกตามประเภทความพิการ'], ['ประเภทความพิการ', 'จำนวนสื่อที่ใช้กับประเภทนี้ (ชิ้น)', 'ผู้เรียนที่ใช้จริง (คน)']];
         foreach ($m['targets'] as $t) {
-            $targets[] = [$t['label'], $t['planned'], $t['actual'], $pct($t['actual'], $t['planned'])];
+            $targets[] = [$t['label'], $t['media'], $t['actual']];
         }
-        $targets[] = ['รวม', array_sum(array_column($m['targets'], 'planned')), array_sum(array_column($m['targets'], 'actual')),
-            $pct(array_sum(array_column($m['targets'], 'actual')), array_sum(array_column($m['targets'], 'planned')))];
+        $targets[] = ['รวมผู้เรียนที่ใช้จริง', '', array_sum(array_column($m['targets'], 'actual'))];
 
         $sheets = [
             'สรุป' => $summary,
@@ -291,13 +292,13 @@ final class ResearchReportService
                     ResearchLookup::statusLabel($w['status']), $w['reviewer_name'] ?? '', $w['submitted_at'] ? thai_date_numeric(substr((string) $w['submitted_at'], 0, 10)) : ''];
             }
             $sheets['รายการงานวิจัย'] = $list;
-            $list = [...$head, ['ที่', 'ชื่อสื่อนวัตกรรม', 'ผู้จัดทำ', 'ประเภท', 'ปีการศึกษา', 'ภาคเรียน', 'กลุ่มเป้าหมายตามแผน', 'ใช้จริง', 'กำหนดส่งรายงาน', 'สถานะ']];
+            $list = [...$head, ['ที่', 'ชื่อสื่อนวัตกรรม', 'ผู้จัดทำ', 'ประเภท', 'ปีการศึกษา', 'ภาคเรียน', 'ประเภทความพิการที่ใช้กับสื่อ', 'ผู้เรียนที่ใช้จริง (คน)', 'กำหนดส่งรายงาน', 'สถานะ']];
             $i = 0;
             foreach (InnovationService::list($filters, false, 2000) as $w) {
                 if ($w['status'] === 'draft') {
                     continue;
                 }
-                $list[] = [++$i, $w['title'], $w['owner_name'], $w['type_name'], $w['year_be'], (int) $w['semester'], (int) $w['planned_total'],
+                $list[] = [++$i, $w['title'], $w['owner_name'], $w['type_name'], $w['year_be'], (int) $w['semester'], InnovationService::disabilityText($w['disabilities']),
                     (int) $w['actual_total'], $w['report_due_on'] ? thai_date_numeric((string) $w['report_due_on']) : '', InnovationLookup::statusLabel($w['status'])];
             }
             $sheets['รายการสื่อนวัตกรรม'] = $list;

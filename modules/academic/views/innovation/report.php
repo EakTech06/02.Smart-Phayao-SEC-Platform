@@ -59,7 +59,7 @@ $overdue = !$isRevision && $reportDue < date('Y-m-d');
     </div>
     <div class="col-12 col-lg-8">
       <div class="form-label fw-semibold">จำนวนกลุ่มเป้าหมายที่ใช้จริง แยกตาม 9 ประเภทความพิการ <span class="text-danger">*</span></div>
-      <?php $name = 'actual'; $values = $actual; $compare = $media['targets']['planned']; require __DIR__ . '/_targets.php'; ?>
+      <?php $name = 'actual'; $values = $actual; $only = $media['disabilities']['types']; require __DIR__ . '/_targets.php'; ?>
     </div>
     <?php if (!$isRevision): ?>
       <div class="col-12">

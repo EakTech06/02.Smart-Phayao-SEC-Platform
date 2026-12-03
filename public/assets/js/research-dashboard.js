@@ -118,7 +118,7 @@
     bar('chart-research-types', (s) => (s.research || {}).types, [['จำนวนงาน', 'count']]);
     bar('chart-media-types', (s) => (s.media || {}).types, [['จำนวนสื่อ', 'count']]);
     bar('chart-research-disabilities', (s) => s.disabilities, [['งานวิจัย', 'count'], ['สื่อนวัตกรรม', 'media']], { horizontal: true, stacked: true });
-    bar('chart-media-targets', (s) => (s.media || {}).targets, [['ตามแผน', 'planned'], ['ใช้จริง', 'actual']], { horizontal: true, unit: 'คน' });
+    bar('chart-media-targets', (s) => (s.media || {}).targets, [['จำนวนสื่อ (ชิ้น)', 'media'], ['ใช้จริง (คน)', 'actual']], { horizontal: true, unit: '' });
   };
 
   const paint = (animate) => {

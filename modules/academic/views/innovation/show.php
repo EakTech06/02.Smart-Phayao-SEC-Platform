@@ -1,6 +1,7 @@
 <?php
 
 use Modules\Academic\Services\InnovationLookup;
+use Modules\Academic\Services\InnovationService;
 use Modules\Academic\Services\ResearchLookup;
 use Modules\Academic\Services\StudentLookup;
 
@@ -42,8 +43,8 @@ $canResubmit = in_array($status, ['manual_revision', 'report_revision'], true) &
 $canComment = $status !== 'draft' && ($canReview || ($isOwner && $threads !== []));
 $maxMb = (int) (ResearchLookup::MAX_BYTES / 1024 / 1024);
 $size = static fn (int $b): string => $b >= 1048576 ? number_format($b / 1048576, 1) . ' MB' : number_format(max(1, (int) round($b / 1024))) . ' KB';
-$planned = $media['targets']['planned'];
 $actual = $media['targets']['actual'];
+$usedTypes = $media['disabilities']['types'];
 $hasActual = $actual !== [] || $media['actual_start'] !== null;
 $reportOverdue = in_array($status, ['in_use', 'report_draft'], true) && $reportDue < date('Y-m-d');
 // ขั้นตอนภาพรวม
@@ -160,6 +161,7 @@ $reached = match (true) {
           <dt class="col-sm-4">ช่วงเวลาใช้สื่อตามแผน</dt><dd class="col-sm-8"><?= e(thai_date((string) $media['plan_start'], false)) ?> - <?= e(thai_date((string) $media['plan_end'], false)) ?></dd>
           <dt class="col-sm-4">กำหนดส่งรายงาน</dt>
           <dd class="col-sm-8<?= $reportOverdue ? ' text-danger fw-semibold' : '' ?>"><?= e(thai_date($reportDue, false, true)) ?><?= $media['report_due_on'] === null ? ' <span class="text-body-secondary">(โดยประมาณ กำหนดจริงเมื่อคู่มืออนุมัติ)</span>' : '' ?><?= $reportOverdue ? ' (เลยกำหนด)' : '' ?></dd>
+          <dt class="col-sm-4">ประเภทความพิการที่ใช้กับสื่อ</dt><dd class="col-sm-8"><?= e(InnovationService::disabilityText($media['disabilities'])) ?></dd>
           <?php if ($media['actual_start'] !== null): ?>
             <dt class="col-sm-4">วันที่ใช้สื่อจริง</dt><dd class="col-sm-8"><?= e(thai_date((string) $media['actual_start'], false)) ?> - <?= e(thai_date((string) $media['actual_end'], false)) ?></dd>
           <?php endif; ?>
@@ -169,19 +171,21 @@ $reached = match (true) {
           <?php if ($media['completed_at']): ?><dt class="col-sm-4">เสร็จสมบูรณ์เมื่อ</dt><dd class="col-sm-8"><?= e(thai_date((string) $media['completed_at'])) ?></dd><?php endif; ?>
         </dl>
       </div>
-      <div class="table-responsive border-top">
-        <table class="table table-sm mb-0 align-middle small">
-          <caption class="px-3 small">จำนวนกลุ่มเป้าหมาย (คน) แยกตามประเภทความพิการ</caption>
-          <thead><tr><th scope="col" class="ps-3">ประเภทความพิการ</th><th scope="col" class="text-end">ตามแผน</th><th scope="col" class="text-end pe-3">ใช้จริง</th></tr></thead>
-          <tbody>
-            <?php foreach (StudentLookup::DISABILITY_TYPES as $k => $label): ?>
-              <?php if (!isset($planned[$k]) && !isset($actual[$k])) { continue; } ?>
-              <tr><td class="ps-3"><?= e($label) ?></td><td class="text-end"><?= (int) ($planned[$k] ?? 0) ?></td><td class="text-end pe-3"><?= $hasActual ? (int) ($actual[$k] ?? 0) : '-' ?></td></tr>
-            <?php endforeach; ?>
-          </tbody>
-          <tfoot><tr class="fw-semibold"><td class="ps-3">รวม</td><td class="text-end"><?= array_sum($planned) ?></td><td class="text-end pe-3"><?= $hasActual ? array_sum($actual) : '-' ?></td></tr></tfoot>
-        </table>
-      </div>
+      <?php if ($hasActual): ?>
+        <div class="table-responsive border-top">
+          <table class="table table-sm mb-0 align-middle small">
+            <caption class="px-3 small">จำนวนผู้เรียนที่ใช้สื่อจริง (คน) แยกตามประเภทความพิการ</caption>
+            <thead><tr><th scope="col" class="ps-3">ประเภทความพิการ</th><th scope="col" class="text-end pe-3">ใช้จริง</th></tr></thead>
+            <tbody>
+              <?php foreach (StudentLookup::DISABILITY_TYPES as $k => $label): ?>
+                <?php if (!in_array($k, $usedTypes, true) && !isset($actual[$k])) { continue; } ?>
+                <tr><td class="ps-3"><?= e($label) ?></td><td class="text-end pe-3"><?= (int) ($actual[$k] ?? 0) ?></td></tr>
+              <?php endforeach; ?>
+            </tbody>
+            <tfoot><tr class="fw-semibold"><td class="ps-3">รวม</td><td class="text-end pe-3"><?= array_sum($actual) ?></td></tr></tfoot>
+          </table>
+        </div>
+      <?php endif; ?>
     </div>
 
     <div class="card shadow-sm mb-3" id="versions">

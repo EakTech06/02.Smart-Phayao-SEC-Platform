@@ -778,7 +778,18 @@ CREATE TABLE IF NOT EXISTS innovation_media (
   CONSTRAINT fk_innovation_media_year FOREIGN KEY (academic_year_id) REFERENCES academic_years (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- จำนวนกลุ่มเป้าหมายแยกตาม 9 ประเภทความพิการ: planned = ตามแผน (คู่มือ), actual = ใช้จริง (รายงาน) เก็บเป็นจำนวนเท่านั้น
+-- ประเภทความพิการที่ใช้กับสื่อ (คู่มือ): is_subtype 0 = ประเภทที่เลือก (9 ประเภท, หลายประเภทได้), 1 = ประเภทย่อยของบุคคลพิการซ้อน (≥ 2)
+CREATE TABLE IF NOT EXISTS innovation_disabilities (
+  media_id INT UNSIGNED NOT NULL,
+  disability_type VARCHAR(30) NOT NULL,
+  is_subtype TINYINT(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (media_id, is_subtype, disability_type),
+  KEY idx_innovation_disabilities_type (disability_type),
+  CONSTRAINT fk_innovation_disabilities_media FOREIGN KEY (media_id) REFERENCES innovation_media (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- จำนวนกลุ่มเป้าหมายใช้จริงแยกตาม 9 ประเภทความพิการ (รายงานการใช้สื่อ, phase = actual) เก็บเป็นจำนวนเท่านั้น
+-- phase = planned เป็นข้อมูลเดิมก่อนเปลี่ยนเป็นการเลือกประเภท (ไม่ใช้แล้ว)
 CREATE TABLE IF NOT EXISTS innovation_targets (
   media_id INT UNSIGNED NOT NULL,
   phase ENUM('planned','actual') NOT NULL,
