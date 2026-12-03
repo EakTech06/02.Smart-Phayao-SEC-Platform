@@ -46,7 +46,11 @@ final class DashboardController extends Controller
                 'rooms' => (int) $db->fetchColumn(
                     'SELECT COUNT(*) FROM service_rooms sr JOIN academic_years ay ON ay.id = sr.academic_year_id AND ay.is_current = 1'
                 ),
-                'units' => (int) $db->fetchColumn("SELECT COUNT(*) FROM departments WHERE is_active = 1 AND type = 'unit'"),
+                // หน่วยบริการ = หน่วยย่อยที่ใช้งานอยู่ภายใต้ "ที่หน่วยบริการ" (departments.code = SERVICE_UNIT) ไม่นับตัวหน่วยแม่
+                'units' => (int) $db->fetchColumn(
+                    "SELECT COUNT(*) FROM departments d JOIN departments p ON p.id = d.parent_id
+                     WHERE d.is_active = 1 AND p.is_active = 1 AND p.code = 'SERVICE_UNIT'"
+                ),
                 'academic_year' => $db->fetchColumn('SELECT name FROM academic_years WHERE is_current = 1 LIMIT 1'),
                 'fiscal_year' => $db->fetchColumn('SELECT name FROM fiscal_years WHERE is_current = 1 LIMIT 1'),
             ],
