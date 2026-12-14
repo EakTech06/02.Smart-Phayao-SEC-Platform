@@ -199,7 +199,8 @@ final class NotificationService
     /** URL เต็มสำหรับอีเมล/Telegram: ใช้ app.url (กัน Host header injection) ถ้าไม่ได้ตั้งจึงใช้โฮสต์ของคำขอ */
     public static function absoluteUrl(string $path): string
     {
-        $base = rtrim((string) Config::get('app.url', ''), '/');
+        // app.notification_url: ฐานลิงก์เฉพาะการแจ้งเตือน (เช่น IP วงแลนระหว่างยังไม่ขึ้นโดเมนจริง) ไม่กระทบ QR ตรวจสอบเอกสาร
+        $base = rtrim((string) (Config::get('app.notification_url') ?: Config::get('app.url', '')), '/');
         if ($base === '') {
             $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
             // CLI (cron แจ้งเตือน) ไม่มีโฮสต์ของคำขอ และ base_url() จะได้ path ของสคริปต์ จึงไม่ต่อท้าย: ควรตั้ง app.url ไว้เสมอ
