@@ -202,7 +202,9 @@ final class NotificationService
         $base = rtrim((string) Config::get('app.url', ''), '/');
         if ($base === '') {
             $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-            $base = $scheme . '://' . preg_replace('/[^A-Za-z0-9.\-:]/', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost')) . base_url();
+            // CLI (cron แจ้งเตือน) ไม่มีโฮสต์ของคำขอ และ base_url() จะได้ path ของสคริปต์ จึงไม่ต่อท้าย: ควรตั้ง app.url ไว้เสมอ
+            $base = $scheme . '://' . preg_replace('/[^A-Za-z0-9.\-:]/', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost'))
+                . (PHP_SAPI === 'cli' ? '' : base_url());
         }
 
         return $base . $path;

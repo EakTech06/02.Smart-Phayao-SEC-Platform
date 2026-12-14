@@ -318,7 +318,9 @@ final class TelegramService
         }
         $link = NotificationService::safeLink($link);
         if ($link !== null) {
-            $out .= "\n\n" . '<a href="' . self::h(NotificationService::absoluteUrl($link)) . '">เปิดในระบบ</a>';
+            // แสดง URL เต็มเป็นข้อความ: Telegram ตัด href ที่ไม่ใช่โดเมนสาธารณะ (เช่น localhost) ทิ้ง อย่างน้อยผู้รับยังเห็น/คัดลอกลิงก์ได้
+            $url = self::h(NotificationService::absoluteUrl($link));
+            $out .= "\n\n🔗 เปิดในระบบ: " . '<a href="' . $url . '">' . $url . '</a>';
         }
 
         return $out . "\n<i>— " . self::h(app_name()) . '</i>';
