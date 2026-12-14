@@ -40,7 +40,8 @@ $groups = [
     'academic' => ['label' => 'ฝ่ายบริหารวิชาการ', 'icon' => 'mortarboard', 'items' => [
         ['url' => '/academic/students', 'icon' => 'person-lines-fill', 'label' => 'ทะเบียนนักเรียน', 'show' => $academicOn && Rbac::scope('academic.students', 'read') !== null],
         ['url' => '/academic/research', 'icon' => 'journal-richtext', 'label' => 'งานวิจัยและพัฒนานวัตกรรม', 'show' => $academicOn && Rbac::canAny([
-            'academic.research.submit_own', 'academic.research.read_all', 'academic.research.review_all', 'academic.research.manage_all'])],
+            'academic.research.submit_own', 'academic.research.read_all', 'academic.research.review_all', 'academic.research.review_assigned',
+            'academic.research.manage_all', 'academic.research.sign_2', 'academic.research.sign_3', 'academic.research.sign_4'])],
     ]],
     'personnel' => ['label' => 'ฝ่ายบริหารงานบุคคล', 'icon' => 'person-vcard', 'items' => [
         ['url' => '/personnel', 'icon' => 'people', 'label' => 'ข้อมูลบุคลากร', 'show' => $beyondOwn('core.employees')],

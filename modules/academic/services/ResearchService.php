@@ -57,7 +57,7 @@ final class ResearchService
     public static function canAccessModule(?int $userId = null): bool
     {
         return Rbac::canAny([ResearchLookup::PERM_SUBMIT, ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW,
-            ResearchLookup::PERM_REVIEW_ASSIGNED, ResearchLookup::PERM_MANAGE], $userId);
+            ResearchLookup::PERM_REVIEW_ASSIGNED, ResearchLookup::PERM_MANAGE, ...array_values(SigningLookup::PERMS)], $userId);
     }
 
     public static function isOwner(array $work, ?int $userId = null): bool

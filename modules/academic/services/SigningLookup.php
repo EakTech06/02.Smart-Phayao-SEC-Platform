@@ -45,6 +45,12 @@ final class SigningLookup
     /** ใส่รหัสผ่านผิดได้กี่ครั้งใน 15 นาที */
     public const MAX_PASSWORD_FAILS = 5;
 
+    /** มีสิทธิ์ลงนามลำดับ 2-4 อย่างน้อยหนึ่งลำดับ (ใช้เปิดเมนู/ดูรายการสื่อนวัตกรรมที่ส่งแล้ว) */
+    public static function canSignAny(?int $userId = null): bool
+    {
+        return Rbac::canAny(array_values(self::PERMS), $userId);
+    }
+
     public static function canSignOrder(int $order, int $ownerUserId, ?int $userId = null): bool
     {
         if ($order === 1) {

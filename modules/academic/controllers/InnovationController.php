@@ -14,6 +14,7 @@ use Modules\Academic\Services\InnovationLookup;
 use Modules\Academic\Services\InnovationService;
 use Modules\Academic\Services\ResearchLookup;
 use Modules\Academic\Services\ResearchService;
+use Modules\Academic\Services\SigningLookup;
 use Modules\Academic\Services\ResearchStorage;
 use Modules\Academic\Services\StudentLookup;
 
@@ -22,7 +23,8 @@ final class InnovationController extends Controller
 {
     public function index(): Response
     {
-        $canListAll = ResearchService::canReadAll() || ResearchService::canReview();
+        // ผู้ลงนามลำดับ 2-4 ต้องเห็นสื่อที่ส่งแล้วเพื่อเปิดลงนาม
+        $canListAll = ResearchService::canReadAll() || ResearchService::canReview() || SigningLookup::canSignAny();
         $view = (string) $this->request->query('view', '');
         // ครูที่ไม่มีสิทธิ์ดูงานทั้งหมด เห็นรายการเฉพาะของตนเองเสมอ
         $mine = !$canListAll || $view === 'mine';

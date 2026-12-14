@@ -13,6 +13,7 @@ use Modules\Academic\Controllers\StudentImportController;
 use Modules\Academic\Controllers\StudentReportController;
 use Modules\Academic\Controllers\VerifyController;
 use Modules\Academic\Services\ResearchLookup;
+use Modules\Academic\Services\SigningLookup;
 use Modules\Academic\Services\StudentLookup;
 use Modules\Academic\Services\StudentService;
 use Modules\Academic\Services\StudentStatusService;
@@ -78,8 +79,9 @@ $router->group(['middleware' => ['auth', 'password.fresh']], static function (Ro
 });
 
 // งานวิจัยและพัฒนานวัตกรรม
-$research = 'perm:' . implode(',', [ResearchLookup::PERM_SUBMIT, ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW, ResearchLookup::PERM_REVIEW_ASSIGNED, ResearchLookup::PERM_MANAGE]);
-$researchWorks = 'perm:' . implode(',', [ResearchLookup::PERM_SUBMIT, ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW, ResearchLookup::PERM_REVIEW_ASSIGNED]);
+// ผู้ลงนามลำดับ 2-4 (สิทธิ์ sign_2..4) เข้าโมดูลและหน้าสื่อนวัตกรรมได้ แม้ไม่มีสิทธิ์อื่น
+$research = 'perm:' . implode(',', [ResearchLookup::PERM_SUBMIT, ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW, ResearchLookup::PERM_REVIEW_ASSIGNED, ResearchLookup::PERM_MANAGE, ...array_values(SigningLookup::PERMS)]);
+$researchWorks = 'perm:' . implode(',', [ResearchLookup::PERM_SUBMIT, ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW, ResearchLookup::PERM_REVIEW_ASSIGNED, ...array_values(SigningLookup::PERMS)]);
 $researchReviewer = 'perm:' . implode(',', [ResearchLookup::PERM_REVIEW, ResearchLookup::PERM_REVIEW_ASSIGNED]);
 $researchSubmit = 'perm:' . ResearchLookup::PERM_SUBMIT;
 $researchManage = 'perm:' . ResearchLookup::PERM_MANAGE;

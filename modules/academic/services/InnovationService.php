@@ -32,7 +32,8 @@ final class InnovationService
     public static function canView(array $media, ?int $userId = null): bool
     {
         return self::isOwner($media, $userId)
-            || ($media['status'] !== 'draft' && Rbac::canAny([ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW], $userId));
+            || ($media['status'] !== 'draft' && (Rbac::canAny([ResearchLookup::PERM_READ_ALL, ResearchLookup::PERM_REVIEW], $userId)
+                || SigningLookup::canSignAny($userId)));
     }
 
     /** ลบได้: ผู้จัดทำ (ทุกสถานะ) หรือผู้ดูแลระบบ (manage_all) */
