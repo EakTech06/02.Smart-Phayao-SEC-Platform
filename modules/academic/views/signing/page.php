@@ -151,7 +151,7 @@ $canAct = $mode !== 'view' && $problem === null && $isPdf;
             <label class="form-label small" for="sign-password">ยืนยันตัวตนด้วยรหัสผ่าน (หรือรหัส OTP 6 หลัก หากเปิดใช้ 2FA)</label>
             <input type="password" id="sign-password" name="password" required autocomplete="current-password" class="form-control mb-2<?= error_for('password') ? ' is-invalid' : '' ?>"<?= $canAct ? '' : ' disabled' ?>>
             <button type="submit" class="btn btn-primary w-100"<?= $canAct ? '' : ' disabled' ?>><i class="bi bi-pen me-1"></i><?= $mode === 'submit' ? 'ลงนามและส่ง' : 'ยืนยันลงนาม' ?></button>
-            <div class="form-text">ระบบประทับภาพลายเซ็น ชื่อ-สกุล ตำแหน่ง และวันเวลาลงในกรอบของคุณ แล้วบันทึกเป็นไฟล์ฉบับใหม่ (ไฟล์ต้นฉบับยังเก็บไว้)</div>
+            <div class="form-text">ระบบประทับเฉพาะภาพลายเซ็นลงในกรอบของคุณ แล้วบันทึกเป็นไฟล์ฉบับใหม่ (ไฟล์ต้นฉบับยังเก็บไว้)</div>
           </form>
         </div>
       </div>

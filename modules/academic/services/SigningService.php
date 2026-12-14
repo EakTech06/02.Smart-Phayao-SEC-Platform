@@ -498,12 +498,14 @@ final class SigningService
             $stamper = new PdfStamper(self::sourceFor($ctx, $order));
             $reader = $stamper->reader();
             $geo = $reader->pageGeometry((int) $box['page'] - 1);
-            [$name, $position] = self::signer($userId, $order);
+            $wPt = $box['w'] * $geo['width'];
+            $hPt = $box['h'] * $geo['height'];
+            // ประทับเฉพาะภาพลายเซ็น (ไม่มีชื่อ-สกุล ตำแหน่ง และวันเวลา) — ผู้ลงนามและเวลายังบันทึกในประวัติการลงนาม
+            $stamp = StampRenderer::signatureOnly($image, $wPt, $hPt);
             $items = [[
                 'page' => (int) $box['page'],
                 'x' => $box['x'], 'y' => $box['y'], 'w' => $box['w'], 'h' => $box['h'],
-                'image' => StampRenderer::signature($image, $name, $position, 'ลงนาม ' . thai_date(Database::now()) . ' น.',
-                    $box['w'] * $geo['width'], $box['h'] * $geo['height']),
+                'image' => $stamp,
             ]];
             if ($footer !== null) {
                 array_push($items, ...self::footerItems($reader, $footer, (string) $ctx['type']));
