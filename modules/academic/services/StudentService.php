@@ -13,6 +13,7 @@ use Core\Exceptions\ValidationException;
 use Core\Rbac;
 use Core\Setting;
 use Core\Validator;
+use Modules\CoreAdmin\Services\ServiceStructureService;
 
 /**
  * Phase 5A: ทะเบียนนักเรียน
@@ -36,7 +37,9 @@ final class StudentService
         'parents_status' => 'สถานภาพบิดา-มารดา', 'lives_with' => 'ปัจจุบันอาศัยอยู่กับ', 'applied_at' => 'วันที่มาสมัคร',
         'admitted_at' => 'วันที่เริ่มรับบริการ', 'status' => 'สถานะ', 'left_at' => 'วันที่ออกจากการรับบริการ',
         'left_reason' => 'สาเหตุที่ออก', 'note' => 'หมายเหตุ',
-        'academic_year_id' => 'ปีการศึกษา', 'service_type' => 'ประเภทการรับบริการ', 'department_id' => 'หน่วยบริการ',
+        'academic_year_id' => 'ปีการศึกษา', 'service_mode_id' => 'ประเภทการรับบริการ', 'service_type_id' => 'ลักษณะการรับบริการ',
+        'service_location_id' => 'ห้องเรียน/หน่วยบริการ/สถานที่', 'department_id' => 'หน่วยบริการ',
+        'change_date' => 'วันที่มีผลของการเปลี่ยนแปลง', 'change_note' => 'เหตุผลการเปลี่ยนแปลง',
         'service_room_id' => 'ห้องบริการ', 'grade_level' => 'ระดับชั้น', 'responsible_employee_id' => 'ครูผู้รับผิดชอบ',
         'scout_level' => 'ประเภทลูกเสือ', 'scout_group' => 'เหล่าลูกเสือ', 'redcross_status' => 'ยุวกาชาด',
         'identity_change_reason' => 'เหตุผลที่เปลี่ยนเลขประจำตัว',
@@ -204,7 +207,9 @@ final class StudentService
             }
             $where[] = "({$or})";
         }
-        foreach (['service_type' => 'en.service_type', 'department_id' => 'en.department_id', 'room_id' => 'en.service_room_id'] as $key => $col) {
+        // กรองตามข้อมูลที่บันทึกไว้ของปีการศึกษาที่เลือก (ห้อง/ลักษณะ/สถานที่ ณ ปีนั้น)
+        foreach (['service_mode_id' => 'stp.service_mode_id', 'service_type_id' => 'en.service_type_id', 'service_location_id' => 'en.service_location_id',
+                  'department_id' => 'en.department_id', 'room_id' => 'en.service_room_id'] as $key => $col) {
             if (!empty($filters[$key])) {
                 $where[] = "{$col} = ?";
                 $params[] = $filters[$key];
@@ -225,13 +230,17 @@ final class StudentService
             "SELECT * FROM (
              SELECT s.id, s.student_code, s.title_name, s.first_name, s.last_name, s.nickname, s.gender, s.birth_date,
                     s.status, s.g_code, s.id_type, s.national_id_last4,
-                    en.id AS enrollment_id, en.service_type, en.grade_level, d.name_th AS department_name,
+                    en.id AS enrollment_id, en.service_type_id, en.service_location_id, en.grade_level, d.name_th AS department_name,
+                    sm.name_th AS service_mode_name, stp.name_th AS service_type_name, sl.name_th AS service_location_name,
                     r.room_code, r.name_th AS room_name,
                     TRIM(CONCAT(COALESCE(t.title_name, ''), t.first_name, ' ', t.last_name)) AS teacher_name,
                     {$canSensitive} AS can_sensitive, sv.data_encrypted AS sensitive_blob
              FROM academic_students s
              LEFT JOIN academic_student_enrollments en ON en.student_id = s.id AND en.academic_year_id = ?
              LEFT JOIN departments d ON d.id = en.department_id
+             LEFT JOIN service_types stp ON stp.id = en.service_type_id
+             LEFT JOIN service_modes sm ON sm.id = stp.service_mode_id
+             LEFT JOIN service_locations sl ON sl.id = en.service_location_id
              LEFT JOIN service_rooms r ON r.id = en.service_room_id
              LEFT JOIN employees t ON t.id = en.responsible_employee_id
              LEFT JOIN academic_student_sensitive sv ON sv.student_id = s.id
@@ -344,17 +353,54 @@ final class StudentService
     {
         return Database::instance()->fetchAll(
             "SELECT en.*, ay.name AS year_name, ay.year_be, ay.is_current, d.name_th AS department_name,
+                    stp.service_mode_id, sm.name_th AS service_mode_name, stp.name_th AS service_type_name, sl.name_th AS service_location_name,
                     r.room_code, r.name_th AS room_name,
                     TRIM(CONCAT(COALESCE(t.title_name, ''), t.first_name, ' ', t.last_name)) AS teacher_name, t.status AS teacher_status
              FROM academic_student_enrollments en
              JOIN academic_years ay ON ay.id = en.academic_year_id
              LEFT JOIN departments d ON d.id = en.department_id
+             LEFT JOIN service_types stp ON stp.id = en.service_type_id
+             LEFT JOIN service_modes sm ON sm.id = stp.service_mode_id
+             LEFT JOIN service_locations sl ON sl.id = en.service_location_id
              LEFT JOIN service_rooms r ON r.id = en.service_room_id
              LEFT JOIN employees t ON t.id = en.responsible_employee_id
              WHERE en.student_id = ?
              ORDER BY ay.year_be DESC",
             [$studentId]
         );
+    }
+
+    /**
+     * การเปลี่ยนห้อง/สถานที่/ครูระหว่างปีการศึกษา (ใหม่สุดก่อน) แยกตาม enrollment_id
+     * @return array<int, list<array>>
+     */
+    public static function enrollmentChanges(int $studentId): array
+    {
+        $name = static fn (string $a): string => "TRIM(CONCAT(COALESCE({$a}.title_name, ''), {$a}.first_name, ' ', {$a}.last_name))";
+        $out = [];
+        foreach (Database::instance()->fetchAll(
+            "SELECT c.*, ft.name_th AS from_type_name, fl.name_th AS from_location_name, fr.room_code AS from_room_code,
+                    tt.name_th AS to_type_name, tl.name_th AS to_location_name, tr.room_code AS to_room_code,
+                    {$name('fe')} AS from_teacher_name, {$name('te')} AS to_teacher_name, {$name('u')} AS changed_by_name
+             FROM academic_student_enrollment_changes c
+             LEFT JOIN service_types ft ON ft.id = c.from_service_type_id
+             LEFT JOIN service_locations fl ON fl.id = c.from_service_location_id
+             LEFT JOIN service_rooms fr ON fr.id = c.from_service_room_id
+             LEFT JOIN employees fe ON fe.id = c.from_responsible_employee_id
+             LEFT JOIN service_types tt ON tt.id = c.to_service_type_id
+             LEFT JOIN service_locations tl ON tl.id = c.to_service_location_id
+             LEFT JOIN service_rooms tr ON tr.id = c.to_service_room_id
+             LEFT JOIN employees te ON te.id = c.to_responsible_employee_id
+             LEFT JOIN users us ON us.id = c.created_by
+             LEFT JOIN employees u ON u.id = us.employee_id
+             WHERE c.student_id = ?
+             ORDER BY c.effective_date DESC, c.id DESC",
+            [$studentId]
+        ) as $row) {
+            $out[(int) $row['enrollment_id']][] = $row;
+        }
+
+        return $out;
     }
 
     public static function findEnrollment(int $studentId, int $enrollmentId): ?array
@@ -663,7 +709,8 @@ final class StudentService
         }
         $enrollment = null;
         try {
-            $enrollment = $withEnrollment && !empty($data['enroll_service_type']) ? self::prepareEnrollment(self::unprefix($data), null) : null;
+            $enrollment = $withEnrollment && (!empty($data['enroll_service_type_id']) || !empty($data['enroll_service_mode_id']))
+                ? self::prepareEnrollment(self::unprefix($data), null) : null;
         } catch (ValidationException $e) {
             $errors += $e->errors();
         }
@@ -755,14 +802,20 @@ final class StudentService
 
         return [
             'enroll_academic_year_id' => "{$req}|integer",
-            'enroll_service_type' => "{$req}|in:" . implode(',', array_keys(StudentLookup::SERVICE_TYPES)),
-            'enroll_department_id' => 'nullable|integer',
+            'enroll_service_mode_id' => 'nullable|integer',
+            'enroll_service_type_id' => "{$req}|integer",
+            'enroll_service_location_id' => 'nullable|integer',
             'enroll_service_room_id' => 'nullable|integer',
             'enroll_grade_level' => 'nullable|max:50',
             'enroll_responsible_employee_id' => 'nullable|integer',
             'enroll_note' => 'nullable|max:255',
+            'enroll_change_date' => 'nullable|date',
+            'enroll_change_note' => 'nullable|max:255',
         ];
     }
+
+    /** ฟิลด์ที่เปลี่ยนแล้วบันทึกเป็นประวัติการเปลี่ยนแปลงระหว่างปี */
+    private const CHANGE_FIELDS = ['service_type_id', 'service_location_id', 'service_room_id', 'responsible_employee_id'];
 
     /** บันทึก (เพิ่ม/แก้ไข) การรับบริการของปีการศึกษา: 1 ปีต่อ 1 รายการ */
     public static function saveEnrollment(int $studentId, array $data, ?array $current): int
@@ -779,16 +832,52 @@ final class StudentService
         if ($existing !== null && ($current === null || (int) $existing['id'] !== (int) $current['id'])) {
             throw new ValidationException(['enroll_academic_year_id' => ['นักเรียนมีข้อมูลการรับบริการของปีการศึกษานี้แล้ว (แก้ไขรายการเดิมแทน)']]);
         }
+        $input = self::unprefix($data);
         if ($current === null) {
             $id = $db->insert('academic_student_enrollments', $row + ['student_id' => $studentId, 'created_by' => Auth::id()]);
             Audit::log('academic.enrollment.created', 'academic', 'academic_student_enrollments', $id, null, $row);
         } else {
             $id = (int) $current['id'];
-            $db->update('academic_student_enrollments', $row + ['updated_by' => Auth::id()], ['id' => $id]);
-            Audit::log('academic.enrollment.updated', 'academic', 'academic_student_enrollments', $id, $current, $row);
+            $log = self::enrollmentChangeRow($studentId, $current, $row, $input);
+            $db->transaction(static function (Database $db) use ($id, $row, $log): void {
+                $db->update('academic_student_enrollments', $row + ['updated_by' => Auth::id()], ['id' => $id]);
+                if ($log !== null) {
+                    $db->insert('academic_student_enrollment_changes', $log);
+                }
+            });
+            Audit::log('academic.enrollment.updated', 'academic', 'academic_student_enrollments', $id, $current, $row + ($log !== null ? ['change_date' => $log['effective_date']] : []));
         }
 
         return $id;
+    }
+
+    /**
+     * แถวประวัติเมื่อย้ายห้อง/สถานที่/ลักษณะ/ครูระหว่างปีการศึกษาเดียวกัน (null = ไม่มีการย้าย)
+     * ข้อมูลรายปีคงเป็นค่าล่าสุดของปีนั้น ค่าก่อน-หลังพร้อมวันที่มีผลเก็บใน academic_student_enrollment_changes
+     * @param array $current การรับบริการเดิม · $row ค่าใหม่ (จาก prepareEnrollment) · $input change_date / change_note
+     */
+    public static function enrollmentChangeRow(int $studentId, array $current, array $row, array $input): ?array
+    {
+        if ((int) $current['academic_year_id'] !== (int) $row['academic_year_id']) {
+            return null; // แก้ปีการศึกษาที่บันทึกผิด ไม่ใช่การย้ายระหว่างปี
+        }
+        $changed = array_filter(self::CHANGE_FIELDS, static fn (string $f): bool => (int) ($current[$f] ?? 0) !== (int) ($row[$f] ?? 0));
+        if ($changed === []) {
+            return null;
+        }
+        $date = (string) ($input['change_date'] ?? '');
+        $log = [
+            'enrollment_id' => (int) $current['id'], 'student_id' => $studentId, 'academic_year_id' => (int) $row['academic_year_id'],
+            'effective_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1 ? $date : date('Y-m-d'),
+            'note' => trim((string) ($input['change_note'] ?? '')) !== '' ? mb_substr(trim((string) $input['change_note']), 0, 255) : null,
+            'created_by' => Auth::id(),
+        ];
+        foreach (self::CHANGE_FIELDS as $f) {
+            $log['from_' . $f] = ($current[$f] ?? null) !== null ? (int) $current[$f] : null;
+            $log['to_' . $f] = ($row[$f] ?? null) !== null ? (int) $row[$f] : null;
+        }
+
+        return $log;
     }
 
     public static function deleteEnrollment(array $enrollment): void
@@ -807,6 +896,12 @@ final class StudentService
 
         return [
             'years' => $db->fetchAll('SELECT id, name, is_current FROM academic_years ORDER BY year_be DESC'),
+            // ข้อมูลหลัก 3 ระดับ: รายการที่ปิดใช้งานไม่แสดง ยกเว้นค่าที่บันทึกไว้แล้ว
+            'tree' => ServiceStructureService::tree([
+                'types' => [(int) ($current['service_type_id'] ?? 0)],
+                'modes' => [(int) ($current['service_type_id'] ?? 0) > 0 ? (int) $db->fetchColumn('SELECT service_mode_id FROM service_types WHERE id = ?', [(int) $current['service_type_id']]) : 0],
+                'locations' => [(int) ($current['service_location_id'] ?? 0)],
+            ]),
             // หน่วยบริการรายอำเภอ (ไม่รวม "งานหน่วยบริการ" ที่เป็นหน่วยแม่ของหน่วยย่อย)
             'units' => $db->fetchAll(
                 "SELECT d.id, d.name_th FROM departments d LEFT JOIN departments p ON p.id = d.parent_id
@@ -816,7 +911,7 @@ final class StudentService
             ),
             // teacher_ids = ครูประจำชั้นของห้อง (ครูหลักก่อน) ใช้กรองช่องครูผู้รับผิดชอบ
             'rooms' => $db->fetchAll(
-                "SELECT r.id, r.academic_year_id, r.room_code, r.name_th, r.grade_level,
+                "SELECT r.id, r.academic_year_id, r.room_code, r.name_th, r.grade_level, r.service_type_id, r.service_location_id,
                         (SELECT GROUP_CONCAT(st.employee_id ORDER BY st.sort_order) FROM service_room_teachers st
                          WHERE st.service_room_id = r.id) AS teacher_ids
                  FROM service_rooms r ORDER BY r.room_code"
@@ -1149,26 +1244,27 @@ final class StudentService
         if ($yearId === 0 || $db->fetchColumn('SELECT 1 FROM academic_years WHERE id = ?', [$yearId]) === null) {
             $errors['enroll_academic_year_id'][] = 'กรุณาเลือกปีการศึกษา';
         }
-        $type = (string) ($e['service_type'] ?? '');
-        if (!isset(StudentLookup::SERVICE_TYPES[$type])) {
-            $errors['enroll_service_type'][] = 'กรุณาเลือกประเภทการรับบริการ';
-        }
-        $deptId = !empty($e['department_id']) ? (int) $e['department_id'] : null;
-        $unitIds = array_map('intval', array_column(self::enrollmentOptions()['units'], 'id'));
-        if ($deptId !== null && !in_array($deptId, $unitIds, true)) {
-            $errors['enroll_department_id'][] = 'หน่วยบริการไม่ถูกต้อง';
-        }
-        if ($type === 'service_unit' && $deptId === null) {
-            $errors['enroll_department_id'][] = 'กรุณาเลือกหน่วยบริการ';
-        }
+        // ข้อมูลหลัก 3 ระดับ: ตรวจความสัมพันธ์ของ id ฝั่ง Backend ทุกครั้ง (ค่าเดิมที่ปิดใช้งานแล้วยังบันทึกซ้ำได้)
+        $typeId = !empty($e['service_type_id']) ? (int) $e['service_type_id'] : null;
+        $locationId = !empty($e['service_location_id']) ? (int) $e['service_location_id'] : null;
+        $chain = ServiceStructureService::checkChain($typeId, $locationId, [
+            'type' => isset($current['service_type_id']) ? (int) $current['service_type_id'] : null,
+            'location' => isset($current['service_location_id']) ? (int) $current['service_location_id'] : null,
+        ], 'enroll_service_type_id', 'enroll_service_location_id');
+        $errors += $chain['errors'];
+        // หน่วยสิทธิ์ของปีนั้น = หน่วยของสถานที่ให้บริการ (ชุดเดียวกับสังกัดย่อยของบุคลากร)
+        $deptId = $chain['location'] !== null && $chain['location']['department_id'] !== null ? (int) $chain['location']['department_id'] : null;
         $roomId = !empty($e['service_room_id']) ? (int) $e['service_room_id'] : null;
         $roomGrade = null;
         if ($roomId !== null) {
-            $roomRow = $db->fetch('SELECT academic_year_id, grade_level FROM service_rooms WHERE id = ?', [$roomId]);
+            $roomRow = $db->fetch('SELECT academic_year_id, grade_level, service_type_id, service_location_id FROM service_rooms WHERE id = ?', [$roomId]);
             $roomYear = $roomRow['academic_year_id'] ?? null;
             $roomGrade = $roomRow['grade_level'] ?? null;
             if ($roomYear === null || (int) $roomYear !== $yearId) {
                 $errors['enroll_service_room_id'][] = 'ห้องบริการต้องเป็นของปีการศึกษาเดียวกัน';
+            } elseif ($typeId !== null && ((int) $roomRow['service_type_id'] !== $typeId
+                || ($roomRow['service_location_id'] !== null && (int) $roomRow['service_location_id'] !== (int) $locationId))) {
+                $errors['enroll_service_room_id'][] = 'ห้องบริการไม่อยู่ในลักษณะการรับบริการ/สถานที่ที่เลือก';
             }
         }
         $teacherId = !empty($e['responsible_employee_id']) ? (int) $e['responsible_employee_id'] : null;
@@ -1197,7 +1293,8 @@ final class StudentService
 
         return [
             'academic_year_id' => $yearId,
-            'service_type' => $type,
+            'service_type_id' => $typeId,
+            'service_location_id' => $locationId,
             'department_id' => $deptId,
             'service_room_id' => $roomId,
             'grade_level' => ($e['grade_level'] ?? '') !== '' ? $e['grade_level'] : $roomGrade, // ว่าง = ใช้ระดับชั้นของห้อง

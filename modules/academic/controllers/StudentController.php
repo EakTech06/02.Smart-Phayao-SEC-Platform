@@ -51,7 +51,7 @@ final class StudentController extends Controller
         $year = Database::instance()->fetchColumn('SELECT name FROM academic_years WHERE id = ?', [$filters['year_id'] ?: (StudentService::currentYearId() ?? 0)]);
 
         $head = ['เลขประจำตัวนักเรียน', 'คำนำหน้า', 'ชื่อ', 'นามสกุล', 'ชื่อเล่น', 'เพศ', 'วันเกิด', 'อายุ', 'สถานะ',
-            'ประเภทการรับบริการ', 'หน่วยบริการ', 'ห้องบริการ', 'ระดับชั้น', 'ครูผู้รับผิดชอบ'];
+            'ประเภทการรับบริการ', 'ลักษณะการรับบริการ', 'ห้องเรียน/หน่วยบริการ/สถานที่', 'ห้องบริการ', 'ระดับชั้น', 'ครูผู้รับผิดชอบ'];
         if ($withSensitive) {
             $head[] = 'ประเภทความพิการ';
         }
@@ -60,8 +60,8 @@ final class StudentController extends Controller
             $line = [
                 $s['student_code'], $s['title_name'], $s['first_name'], $s['last_name'], $s['nickname'],
                 StudentLookup::GENDERS[$s['gender']] ?? '', thai_date_numeric($s['birth_date']), StudentLookup::age($s['birth_date']),
-                StudentLookup::statusLabel((string) $s['status']), $s['service_type'] ? StudentLookup::serviceLabel($s['service_type']) : '',
-                $s['department_name'], $s['room_code'] ? $s['room_code'] . ' ' . $s['room_name'] : '', $s['grade_level'], $s['teacher_name'],
+                StudentLookup::statusLabel((string) $s['status']), $s['service_mode_name'] ?? '', $s['service_type_name'] ?? '',
+                $s['service_location_name'] ?? '', $s['room_code'] ? $s['room_code'] . ' ' . $s['room_name'] : '', $s['grade_level'], $s['teacher_name'],
             ];
             if ($withSensitive) {
                 $line[] = StudentLookup::DISABILITY_TYPES[$s['disability_type'] ?? ''] ?? '';
@@ -322,6 +322,7 @@ final class StudentController extends Controller
             'student' => $student,
             'guardians' => $guardians,
             'enrollments' => $enrollments,
+            'enrollmentChanges' => StudentService::enrollmentChanges($id),
             'health' => $health,
             'completeness' => StudentCompleteness::evaluate($student, $guardians, $current, $canSensitive ? $health : false, $photo !== null),
             'statusLogs' => StudentStatusService::logs($id),
@@ -428,7 +429,9 @@ final class StudentController extends Controller
             'q' => is_string($q) ? mb_substr(trim($q), 0, 100) : '',
             'status' => $this->choice('status', array_keys(StudentLookup::STATUSES), 'active'),
             'year_id' => (int) $this->request->query('year_id', 0),
-            'service_type' => $this->choice('service_type', array_keys(StudentLookup::SERVICE_TYPES)),
+            'service_mode_id' => (int) $this->request->query('service_mode_id', 0),
+            'service_type_id' => (int) $this->request->query('service_type_id', 0),
+            'service_location_id' => (int) $this->request->query('service_location_id', 0),
             'department_id' => (int) $this->request->query('department_id', 0),
             'room_id' => (int) $this->request->query('room_id', 0),
             'disability' => $this->choice('disability', array_keys(StudentLookup::DISABILITY_TYPES)),

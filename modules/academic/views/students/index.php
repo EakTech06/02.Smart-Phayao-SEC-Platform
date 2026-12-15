@@ -21,10 +21,17 @@ foreach ($options['years'] as $y) {
 }
 $query = http_build_query(array_filter([
     'q' => $filters['q'], 'status' => $filters['status'] === '' ? 'all' : $filters['status'], 'year_id' => $filters['year_id'] ?: null,
-    'service_type' => $filters['service_type'], 'department_id' => $filters['department_id'] ?: null, 'room_id' => $filters['room_id'] ?: null,
+    'service_type_id' => $filters['service_type_id'] ?: null, 'service_location_id' => $filters['service_location_id'] ?: null,
+    'department_id' => $filters['department_id'] ?: null, 'room_id' => $filters['room_id'] ?: null,
     'disability' => $filters['disability'], 'mine' => $filters['mine'] ? '1' : null, 'enrolled' => $filters['enrolled'],
 ]));
 $showDisability = $sensitiveScope !== null;
+// ตัวกรองข้อมูลหลัก 3 ระดับ (จัดกลุ่มตามระดับบน)
+$tree = $options['tree'];
+$modeNames = array_column($tree['modes'], 'name_th', 'id');
+$typeNames = array_column($tree['types'], 'name_th', 'id');
+$serviceCell = static fn (array $s): string => e((string) ($s['service_type_name'] ?? '-'))
+    . ($s['service_location_name'] ? '<br><span class="text-muted">' . e($s['service_location_name']) . '</span>' : '');
 $hasEmployee = StudentService::employeeIdOf() !== null;
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -74,22 +81,32 @@ $hasEmployee = StudentService::employeeIdOf() !== null;
       </select>
     </div>
     <div class="col-6 col-md-3 col-xl-2">
-      <label class="form-label" for="f-service">ประเภทการรับบริการ</label>
-      <select id="f-service" name="service_type" class="form-select">
+      <label class="form-label" for="f-service">ลักษณะการรับบริการ</label>
+      <select id="f-service" name="service_type_id" class="form-select">
         <option value="">ทั้งหมด</option>
-        <?php foreach (StudentLookup::SERVICE_TYPES as $k => [$label]): ?>
-          <option value="<?= e($k) ?>"<?= $filters['service_type'] === $k ? ' selected' : '' ?>><?= e($label) ?></option>
+        <?php foreach ($tree['modes'] as $m): ?>
+          <optgroup label="<?= e($m['name_th']) ?>">
+            <?php foreach ($tree['types'] as $t): if ((int) $t['service_mode_id'] !== (int) $m['id']) { continue; } ?>
+              <option value="<?= (int) $t['id'] ?>"<?= (int) $filters['service_type_id'] === (int) $t['id'] ? ' selected' : '' ?>><?= e($t['name_th']) ?></option>
+            <?php endforeach; ?>
+          </optgroup>
         <?php endforeach; ?>
       </select>
     </div>
     <div class="col-6 col-md-4 col-xl-2">
-      <label class="form-label" for="f-unit">หน่วยบริการ</label>
-      <select id="f-unit" name="department_id" class="form-select">
+      <label class="form-label" for="f-unit">ห้องเรียน/หน่วยบริการ/สถานที่</label>
+      <select id="f-unit" name="service_location_id" class="form-select">
         <option value="">ทั้งหมด</option>
-        <?php foreach ($options['units'] as $u): ?>
-          <option value="<?= (int) $u['id'] ?>"<?= (int) $filters['department_id'] === (int) $u['id'] ? ' selected' : '' ?>><?= e($u['name_th']) ?></option>
+        <?php foreach ($tree['types'] as $t): ?>
+          <?php $locs = array_filter($tree['locations'], static fn (array $l): bool => (int) $l['service_type_id'] === (int) $t['id']); if ($locs === []) { continue; } ?>
+          <optgroup label="<?= e($t['name_th']) ?>">
+            <?php foreach ($locs as $l): ?>
+              <option value="<?= (int) $l['id'] ?>"<?= (int) $filters['service_location_id'] === (int) $l['id'] ? ' selected' : '' ?>><?= e($l['name_th']) ?></option>
+            <?php endforeach; ?>
+          </optgroup>
         <?php endforeach; ?>
       </select>
+      <?php if ($filters['department_id']): ?><input type="hidden" name="department_id" value="<?= (int) $filters['department_id'] ?>"><?php endif; ?>
     </div>
     <div class="col-6 col-md-4 col-xl-3">
       <label class="form-label" for="f-room">ห้องบริการ</label>
@@ -163,7 +180,7 @@ $hasEmployee = StudentService::employeeIdOf() !== null;
                 <?php if ($s['enrollment_id'] === null): ?>
                   <span class="badge text-bg-warning">ยังไม่บันทึก</span>
                 <?php else: ?>
-                  <?= e(StudentLookup::serviceLabel($s['service_type'])) ?><?= $s['department_name'] ? '<br><span class="text-muted">' . e($s['department_name']) . '</span>' : '' ?>
+                  <?= $serviceCell($s) ?>
                 <?php endif; ?>
               </td>
               <td class="small">
@@ -190,7 +207,7 @@ $hasEmployee = StudentService::employeeIdOf() !== null;
             <span class="font-monospace"><?= e($s['student_code']) ?></span> · <?= e(StudentLookup::age($s['birth_date'])) ?>
             <?php if ($showDisability && $s['sensitive_visible'] && $s['disability_type']): ?> · <?= e(StudentLookup::DISABILITY_TYPES[$s['disability_type']] ?? '') ?><?php endif; ?>
           </div>
-          <div class="small"><?= $s['enrollment_id'] ? e(StudentLookup::serviceLabel($s['service_type']) . ($s['room_code'] ? ' · ' . $s['room_code'] : '')) : '<span class="text-warning">ยังไม่บันทึกการรับบริการ</span>' ?></div>
+          <div class="small"><?= $s['enrollment_id'] ? e(((string) $s['service_type_name']) . ($s['service_location_name'] ? ' · ' . $s['service_location_name'] : '') . ($s['room_code'] ? ' · ' . $s['room_code'] : '')) : '<span class="text-warning">ยังไม่บันทึกการรับบริการ</span>' ?></div>
         </div>
       </a>
     <?php endforeach; ?>

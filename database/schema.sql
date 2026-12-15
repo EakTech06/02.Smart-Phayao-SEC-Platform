@@ -409,19 +409,77 @@ CREATE TABLE IF NOT EXISTS evaluation_periods (
   CONSTRAINT fk_eval_fiscal FOREIGN KEY (fiscal_year_id) REFERENCES fiscal_years (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ข้อมูลห้องบริการ (รหัสห้องไม่ซ้ำภายในปีการศึกษาเดียวกัน)
+-- ข้อมูลห้องบริการ 3 ระดับ (มาตรฐานกลาง): ประเภทการรับบริการ → ลักษณะการรับบริการ → ห้องเรียน/หน่วยบริการ/สถานที่ให้บริการ
+-- สถานที่ที่เป็นหน่วยเดียวกับสังกัดย่อยของบุคลากร ผูก department_id กับหน่วยสิทธิ์ชุดเดียวกัน
+CREATE TABLE IF NOT EXISTS service_modes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(30) NOT NULL,
+  name_th VARCHAR(150) NOT NULL,
+  sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_by INT UNSIGNED NULL,
+  updated_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_service_modes_code (code),
+  UNIQUE KEY uq_service_modes_name (name_th)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ระดับ 1 ประเภทการรับบริการ';
+
+CREATE TABLE IF NOT EXISTS service_types (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  service_mode_id INT UNSIGNED NOT NULL,
+  code VARCHAR(30) NOT NULL,
+  name_th VARCHAR(150) NOT NULL,
+  sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_by INT UNSIGNED NULL,
+  updated_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_service_types_code (code),
+  UNIQUE KEY uq_service_types_name (service_mode_id, name_th),
+  KEY idx_service_types_mode (service_mode_id, sort_order),
+  CONSTRAINT fk_service_types_mode FOREIGN KEY (service_mode_id) REFERENCES service_modes (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ระดับ 2 ลักษณะการรับบริการ';
+
+CREATE TABLE IF NOT EXISTS service_locations (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  service_type_id INT UNSIGNED NOT NULL,
+  code VARCHAR(30) NOT NULL,
+  name_th VARCHAR(191) NOT NULL,
+  department_id INT UNSIGNED NULL COMMENT 'หน่วยสิทธิ์ (departments) เดียวกับสังกัดย่อยของบุคลากร ถ้ามี',
+  sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_by INT UNSIGNED NULL,
+  updated_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_service_locations_code (code),
+  UNIQUE KEY uq_service_locations_name (service_type_id, name_th),
+  UNIQUE KEY uq_service_locations_department (department_id),
+  KEY idx_service_locations_type (service_type_id, sort_order),
+  CONSTRAINT fk_service_locations_type FOREIGN KEY (service_type_id) REFERENCES service_types (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_service_locations_department FOREIGN KEY (department_id) REFERENCES departments (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ระดับ 3 ห้องเรียน/หน่วยบริการ/สถานที่ให้บริการ';
+
+-- ห้องบริการรายปี (รหัสห้องไม่ซ้ำภายในปีการศึกษาเดียวกัน) อยู่ภายใต้ลักษณะ/สถานที่ของข้อมูลหลัก 3 ระดับ
 CREATE TABLE IF NOT EXISTS service_rooms (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   room_code VARCHAR(10) NOT NULL COMMENT 'รูปแบบ R + ตัวเลข 3 หลัก เช่น R001',
   academic_year_id INT UNSIGNED NOT NULL,
   name_th VARCHAR(255) NOT NULL,
+  service_type_id INT UNSIGNED NULL COMMENT 'ลักษณะการรับบริการ (ระดับ 2)',
+  service_location_id INT UNSIGNED NULL COMMENT 'ห้องเรียน/หน่วยบริการ/สถานที่ (ระดับ 3) ว่างได้เมื่อลักษณะนั้นไม่มีรายการย่อย',
   grade_level VARCHAR(50) NULL COMMENT 'ระดับชั้นของห้อง เช่น เตรียมความพร้อม',
   created_by INT UNSIGNED NULL,
   updated_by INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uq_service_rooms_year_code (academic_year_id, room_code),
-  CONSTRAINT fk_service_rooms_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE RESTRICT
+  KEY idx_service_rooms_structure (academic_year_id, service_type_id, service_location_id),
+  CONSTRAINT fk_service_rooms_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_service_rooms_type FOREIGN KEY (service_type_id) REFERENCES service_types (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_service_rooms_location FOREIGN KEY (service_location_id) REFERENCES service_locations (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ครูประจำชั้นของห้องบริการ (มีได้มากกว่า 1 คน, sort_order 1 = ครูหลัก)
@@ -540,8 +598,9 @@ CREATE TABLE IF NOT EXISTS academic_student_enrollments (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   student_id INT UNSIGNED NOT NULL,
   academic_year_id INT UNSIGNED NOT NULL,
-  service_type ENUM('center_boarding','center_day','service_unit','home','hospital','learning_center') NOT NULL,
-  department_id INT UNSIGNED NULL COMMENT 'หน่วยบริการ (กรณีรับบริการนอกศูนย์)',
+  service_type_id INT UNSIGNED NOT NULL COMMENT 'ลักษณะการรับบริการของปีนั้น (ระดับ 2)',
+  service_location_id INT UNSIGNED NULL COMMENT 'ห้องเรียน/หน่วยบริการ/สถานที่ของปีนั้น (ระดับ 3)',
+  department_id INT UNSIGNED NULL COMMENT 'หน่วยสิทธิ์ = หน่วยของสถานที่ให้บริการ (ใช้กำหนดขอบเขตการเห็นข้อมูล)',
   service_room_id INT UNSIGNED NULL COMMENT 'ห้องบริการของปีการศึกษานั้น',
   grade_level VARCHAR(50) NULL COMMENT 'ระดับชั้น เช่น เตรียมความพร้อม',
   responsible_employee_id INT UNSIGNED NULL COMMENT 'ครูผู้รับผิดชอบนักเรียน',
@@ -554,11 +613,45 @@ CREATE TABLE IF NOT EXISTS academic_student_enrollments (
   KEY idx_academic_enrollments_scope (academic_year_id, department_id),
   KEY idx_academic_enrollments_teacher (academic_year_id, responsible_employee_id),
   KEY idx_academic_enrollments_room (service_room_id),
+  KEY idx_academic_enrollments_structure (academic_year_id, service_type_id, service_location_id),
+  CONSTRAINT fk_academic_enrollments_type FOREIGN KEY (service_type_id) REFERENCES service_types (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_academic_enrollments_location FOREIGN KEY (service_location_id) REFERENCES service_locations (id) ON DELETE RESTRICT,
   CONSTRAINT fk_academic_enrollments_student FOREIGN KEY (student_id) REFERENCES academic_students (id) ON DELETE CASCADE,
   CONSTRAINT fk_academic_enrollments_year FOREIGN KEY (academic_year_id) REFERENCES academic_years (id) ON DELETE RESTRICT,
   CONSTRAINT fk_academic_enrollments_department FOREIGN KEY (department_id) REFERENCES departments (id) ON DELETE SET NULL,
   CONSTRAINT fk_academic_enrollments_room FOREIGN KEY (service_room_id) REFERENCES service_rooms (id) ON DELETE SET NULL,
   CONSTRAINT fk_academic_enrollments_teacher FOREIGN KEY (responsible_employee_id) REFERENCES employees (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ประวัติการเปลี่ยนห้อง/หน่วย/ครูระหว่างปีการศึกษา (การรับบริการรายปี 1 รายการ มีได้หลายการเปลี่ยนแปลง)
+CREATE TABLE IF NOT EXISTS academic_student_enrollment_changes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  enrollment_id INT UNSIGNED NOT NULL,
+  student_id INT UNSIGNED NOT NULL,
+  academic_year_id INT UNSIGNED NOT NULL,
+  effective_date DATE NOT NULL COMMENT 'วันที่มีผล',
+  from_service_type_id INT UNSIGNED NULL,
+  from_service_location_id INT UNSIGNED NULL,
+  from_service_room_id INT UNSIGNED NULL,
+  from_responsible_employee_id INT UNSIGNED NULL,
+  to_service_type_id INT UNSIGNED NULL,
+  to_service_location_id INT UNSIGNED NULL,
+  to_service_room_id INT UNSIGNED NULL,
+  to_responsible_employee_id INT UNSIGNED NULL,
+  note VARCHAR(255) NULL,
+  created_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_enrollment_changes_enrollment (enrollment_id, effective_date),
+  KEY idx_enrollment_changes_student (student_id, academic_year_id),
+  CONSTRAINT fk_enrollment_changes_enrollment FOREIGN KEY (enrollment_id) REFERENCES academic_student_enrollments (id) ON DELETE CASCADE,
+  CONSTRAINT fk_enrollment_changes_from_type FOREIGN KEY (from_service_type_id) REFERENCES service_types (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_enrollment_changes_from_location FOREIGN KEY (from_service_location_id) REFERENCES service_locations (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_enrollment_changes_from_room FOREIGN KEY (from_service_room_id) REFERENCES service_rooms (id) ON DELETE SET NULL,
+  CONSTRAINT fk_enrollment_changes_from_teacher FOREIGN KEY (from_responsible_employee_id) REFERENCES employees (id) ON DELETE SET NULL,
+  CONSTRAINT fk_enrollment_changes_to_type FOREIGN KEY (to_service_type_id) REFERENCES service_types (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_enrollment_changes_to_location FOREIGN KEY (to_service_location_id) REFERENCES service_locations (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_enrollment_changes_to_room FOREIGN KEY (to_service_room_id) REFERENCES service_rooms (id) ON DELETE SET NULL,
+  CONSTRAINT fk_enrollment_changes_to_teacher FOREIGN KEY (to_responsible_employee_id) REFERENCES employees (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS academic_student_sensitive (

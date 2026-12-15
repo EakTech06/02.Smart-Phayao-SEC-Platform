@@ -11,6 +11,7 @@ use Modules\CoreAdmin\Services\ServiceRoomService;
 /** @var array $teachers */
 /** @var list<string> $gradeLevels */
 /** @var array<int, array<int, string>> $assignments */
+/** @var array{modes: list<array>, types: list<array>, locations: list<array>} $tree ข้อมูลหลัก 3 ระดับ */
 
 $isEdit = $room !== null;
 $oldInput = Session::getFlash('old', []);
@@ -74,6 +75,16 @@ $feedback = static fn (string $f): string => error_for($f) ? '<div class="invali
           <?= $feedback('room_code') ?>
           <div class="form-text">รูปแบบ R + ตัวเลข 3 หลัก<?= $isEdit ? '' : ' (ระบบแนะนำรหัสถัดไปให้)' ?></div>
         </div>
+        <div class="col-12">
+          <?= \Core\View::render('core_admin::service_rooms/_structure_select', [
+              'tree' => $tree,
+              'prefix' => '',
+              'typeValue' => $val('service_type_id'),
+              'locationValue' => $val('service_location_id'),
+              'required' => true,
+              'col' => 'col-12 col-md-4',
+          ], null) ?>
+        </div>
         <div class="col-12 col-md-6">
           <label class="form-label" for="f-name_th">ชื่อห้องบริการ <span class="text-danger">*</span></label>
           <input id="f-name_th" name="name_th" type="text" class="form-control<?= $invalid('name_th') ?>"
@@ -127,4 +138,5 @@ $feedback = static fn (string $f): string => error_for($f) ? '<div class="invali
     <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>บันทึก</button>
   </div>
 </form>
+<script src="<?= e(asset('js/service-structure-select.js')) ?>" defer></script>
 <script src="<?= e(asset('js/service-rooms.js')) ?>" defer></script>

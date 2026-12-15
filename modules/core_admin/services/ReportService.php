@@ -282,18 +282,24 @@ final class ReportService
 
     // ---------------------------------------------------------------- ห้องบริการ
 
-    /** @return array{year: ?string, total:int, with_teacher:int, rooms: list<array>} */
+    /**
+     * ห้องบริการของปีการศึกษา + จำนวนนักเรียนตามที่บันทึกการรับบริการของปีนั้น (ห้อง/ลักษณะ/สถานที่ ณ ปีนั้น ไม่ใช่ค่าปัจจุบัน)
+     * by_structure = นักเรียนแยกตาม ประเภท › ลักษณะ › สถานที่ (รวมนักเรียนที่ยังไม่ได้ระบุห้อง)
+     * @return array{year: ?string, total:int, with_teacher:int, students:int, rooms: list<array>, by_structure: list<array>}
+     */
     public static function serviceRooms(?int $academicYearId, ?array $departmentIds): array
     {
         $db = Database::instance();
         $year = $academicYearId !== null ? $db->fetchColumn('SELECT name FROM academic_years WHERE id = ?', [$academicYearId]) : null;
         if ($academicYearId === null || $year === false) {
-            return ['year' => null, 'total' => 0, 'with_teacher' => 0, 'rooms' => []];
+            return ['year' => null, 'total' => 0, 'with_teacher' => 0, 'students' => 0, 'rooms' => [], 'by_structure' => []];
         }
         // ผู้ดูรายฝ่าย: นับห้องที่มีครูประจำชั้นอย่างน้อย 1 คนสังกัดฝ่ายในสิทธิ์
         [$in, $params] = self::inClause('fe.department_id', $departmentIds);
         $rooms = $db->fetchAll(
-            "SELECT sr.room_code, sr.name_th, sr.grade_level,
+            "SELECT sr.id, sr.room_code, sr.name_th, sr.grade_level, st.name_th AS service_type_name, sl.name_th AS service_location_name,
+                    (SELECT COUNT(*) FROM academic_student_enrollments en JOIN academic_students s ON s.id = en.student_id AND s.deleted_at IS NULL
+                     WHERE en.service_room_id = sr.id AND en.academic_year_id = sr.academic_year_id) AS students,
                     (SELECT GROUP_CONCAT(TRIM(CONCAT_WS(' ', CONCAT(COALESCE(e.title_name, ''), e.first_name), e.last_name))
                             ORDER BY st.sort_order SEPARATOR ', ')
                      FROM service_room_teachers st JOIN employees e ON e.id = st.employee_id AND e.deleted_at IS NULL
@@ -302,6 +308,8 @@ final class ReportService
                                       WHERE st.service_room_id = sr.id AND e.deleted_at IS NULL AND e.status = 'active')
                          THEN 'active' ELSE 'inactive' END AS teacher_status
              FROM service_rooms sr
+             LEFT JOIN service_types st ON st.id = sr.service_type_id
+             LEFT JOIN service_locations sl ON sl.id = sr.service_location_id
              WHERE sr.academic_year_id = ? AND " . ($departmentIds === null ? '1 = 1'
                 : "EXISTS (SELECT 1 FROM service_room_teachers fs JOIN employees fe ON fe.id = fs.employee_id
                            WHERE fs.service_room_id = sr.id AND fe.deleted_at IS NULL AND {$in})") . '
@@ -309,11 +317,31 @@ final class ReportService
             array_merge([$academicYearId], $departmentIds === null ? [] : $params)
         );
 
+        // นักเรียนตามข้อมูลหลัก 3 ระดับของปีนั้น (ผู้ดูรายฝ่าย: เฉพาะนักเรียนในห้องที่เห็น)
+        $roomIds = array_map(static fn (array $r): int => (int) $r['id'], $rooms);
+        $scope = $departmentIds === null ? '1 = 1'
+            : ($roomIds === [] ? '1 = 0' : 'en.service_room_id IN (' . implode(',', array_fill(0, count($roomIds), '?')) . ')');
+        $byStructure = $db->fetchAll(
+            "SELECT sm.name_th AS mode_name, st.name_th AS type_name, sl.name_th AS location_name, COUNT(*) AS students,
+                    SUM(en.service_room_id IS NULL) AS without_room
+             FROM academic_student_enrollments en
+             JOIN academic_students s ON s.id = en.student_id AND s.deleted_at IS NULL
+             JOIN service_types st ON st.id = en.service_type_id
+             JOIN service_modes sm ON sm.id = st.service_mode_id
+             LEFT JOIN service_locations sl ON sl.id = en.service_location_id
+             WHERE en.academic_year_id = ? AND {$scope}
+             GROUP BY sm.id, st.id, sl.id
+             ORDER BY sm.sort_order, st.sort_order, sl.sort_order",
+            array_merge([$academicYearId], $departmentIds === null ? [] : $roomIds)
+        );
+
         return [
             'year' => (string) $year,
             'total' => count($rooms),
             'with_teacher' => count(array_filter($rooms, static fn (array $r): bool => $r['teacher_status'] === 'active')),
+            'students' => array_sum(array_map(static fn (array $r): int => (int) $r['students'], $byStructure)),
             'rooms' => $rooms,
+            'by_structure' => $byStructure,
         ];
     }
 
@@ -624,9 +652,14 @@ final class ReportService
         }
         $affiliation[] = array_merge(['รวมทั้งสิ้น'], $aff['totals'], [$aff['total']]);
 
-        $rooms = [['รหัสห้อง', 'ชื่อห้องบริการ', 'ระดับชั้น', 'ครูประจำชั้น']];
+        $rooms = [['รหัสห้อง', 'ชื่อห้องบริการ', 'ลักษณะการรับบริการ', 'ห้องเรียน/หน่วยบริการ/สถานที่', 'ระดับชั้น', 'ครูประจำชั้น', 'นักเรียน (คน)']];
         foreach ($report['rooms']['rooms'] as $r) {
-            $rooms[] = [$r['room_code'], $r['name_th'], $r['grade_level'] ?: '-', $r['teacher'] ?: '-'];
+            $rooms[] = [$r['room_code'], $r['name_th'], $r['service_type_name'] ?? '-', $r['service_location_name'] ?? '-', $r['grade_level'] ?: '-', $r['teacher'] ?: '-', (int) $r['students']];
+        }
+        $rooms[] = [];
+        $rooms[] = ['ประเภทการรับบริการ', 'ลักษณะการรับบริการ', 'ห้องเรียน/หน่วยบริการ/สถานที่', 'นักเรียน (คน)', 'ยังไม่ระบุห้อง'];
+        foreach ($report['rooms']['by_structure'] as $r) {
+            $rooms[] = [$r['mode_name'], $r['type_name'], $r['location_name'] ?? '-', (int) $r['students'], (int) $r['without_room']];
         }
 
         $activity = [['ปฏิทินกลาง: ฝ่าย/งาน', 'จำนวนกิจกรรม']];

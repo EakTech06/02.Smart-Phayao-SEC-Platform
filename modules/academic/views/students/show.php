@@ -8,6 +8,7 @@ use Modules\CoreAdmin\Services\FileService;
 /** @var array $student */
 /** @var array $guardians */
 /** @var array $enrollments */
+/** @var array<int, list<array>> $enrollmentChanges การเปลี่ยนห้อง/สถานที่/ครูระหว่างปี แยกตาม enrollment_id */
 /** @var array|null $health */
 /** @var bool $canSensitive */
 /** @var string|null $nationalId */
@@ -304,13 +305,13 @@ $code = static fn (array $list, mixed $k): string => $k === null || $k === '' ? 
       <?php else: ?>
         <div class="table-responsive">
           <table class="table table-sm align-middle mb-0">
-            <thead class="table-light"><tr><th>ปีการศึกษา</th><th>ประเภท</th><th>หน่วยบริการ</th><th>ห้อง / ระดับชั้น</th><th>ครูผู้รับผิดชอบ</th><?php if ($canManageEnrollments): ?><th></th><?php endif; ?></tr></thead>
+            <thead class="table-light"><tr><th>ปีการศึกษา</th><th>ประเภท › ลักษณะ</th><th>ห้องเรียน/หน่วยบริการ/สถานที่</th><th>ห้อง / ระดับชั้น</th><th>ครูผู้รับผิดชอบ</th><?php if ($canManageEnrollments): ?><th></th><?php endif; ?></tr></thead>
             <tbody>
               <?php foreach ($enrollments as $en): ?>
                 <tr>
                   <td class="text-nowrap"><?= e($en['year_name']) ?><?= (int) $en['is_current'] === 1 ? ' <span class="badge text-bg-success">ปัจจุบัน</span>' : '' ?></td>
-                  <td><?= e(StudentLookup::serviceLabel($en['service_type'])) ?></td>
-                  <td><?= $dash($en['department_name']) ?></td>
+                  <td><div class="small text-muted"><?= e((string) $en['service_mode_name']) ?></div><?= e((string) $en['service_type_name']) ?></td>
+                  <td><?= $dash($en['service_location_name']) ?></td>
                   <td><?= $en['room_code'] ? e($en['room_code'] . ' ' . $en['room_name']) : '-' ?><?= $en['grade_level'] ? '<div class="small text-muted">' . e($en['grade_level']) . '</div>' : '' ?></td>
                   <td>
                     <?= $dash($en['teacher_name']) ?>
@@ -327,6 +328,17 @@ $code = static fn (array $list, mixed $k): string => $k === null || $k === '' ? 
                   <?php endif; ?>
                 </tr>
                 <?php if ($en['note']): ?><tr><td colspan="<?= $canManageEnrollments ? 6 : 5 ?>" class="small text-muted border-top-0 pt-0">หมายเหตุ: <?= e($en['note']) ?></td></tr><?php endif; ?>
+                <?php foreach ($enrollmentChanges[(int) $en['id']] ?? [] as $ch): ?>
+                  <?php
+                    $from = array_filter([$ch['from_type_name'], $ch['from_location_name'], $ch['from_room_code'], $ch['from_teacher_name']]);
+                    $to = array_filter([$ch['to_type_name'], $ch['to_location_name'], $ch['to_room_code'], $ch['to_teacher_name']]);
+                  ?>
+                  <tr class="small"><td colspan="<?= $canManageEnrollments ? 6 : 5 ?>" class="border-top-0 pt-0 text-muted">
+                    <i class="bi bi-arrow-left-right me-1"></i>เปลี่ยนเมื่อ <?= e(thai_date((string) $ch['effective_date'], false)) ?>:
+                    <?= e($from !== [] ? implode(' · ', $from) : '-') ?> <i class="bi bi-arrow-right"></i> <?= e($to !== [] ? implode(' · ', $to) : '-') ?>
+                    <?= $ch['note'] ? '(' . e($ch['note']) . ')' : '' ?><?= $ch['changed_by_name'] ? ' · โดย ' . e($ch['changed_by_name']) : '' ?>
+                  </td></tr>
+                <?php endforeach; ?>
               <?php endforeach; ?>
             </tbody>
           </table>

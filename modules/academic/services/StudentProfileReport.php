@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Academic\Services;
 
 use Core\Database;
+use Modules\CoreAdmin\Services\ServiceStructureService;
 
 /**
  * รายงานข้อมูลนักเรียนรายบุคคล (ใช้ร่วมกันทั้งหน้าพิมพ์/PDF และไฟล์ Excel ให้เนื้อหาตรงกัน)
@@ -106,8 +107,8 @@ final class StudentProfileReport
         foreach (StudentService::enrollments($id) as $en) {
             $enrollRows[] = [
                 (string) $en['year_name'] . ((int) $en['is_current'] === 1 ? ' (ปัจจุบัน)' : ''),
-                StudentLookup::serviceLabel($en['service_type']),
-                $v($en['department_name']),
+                ServiceStructureService::pathLabel($en['service_mode_name'], $en['service_type_name'], null),
+                $v($en['service_location_name']),
                 $en['room_code'] ? $en['room_code'] . ' ' . $en['room_name'] : '-',
                 $v($en['grade_level']),
                 $v($en['teacher_name']),
@@ -120,7 +121,7 @@ final class StudentProfileReport
             ['type' => 'table', 'title' => 'บิดา มารดา และผู้ปกครอง', 'empty' => 'ยังไม่มีข้อมูล',
                 'head' => ['ความสัมพันธ์', 'ชื่อ-นามสกุล', 'โทรศัพท์', 'อาชีพ', 'รายได้ (บาท/ปี)', 'ผู้ติดต่อหลัก'], 'rows' => $guardianRows],
             ['type' => 'table', 'title' => 'การรับบริการรายปีการศึกษา', 'empty' => 'ยังไม่มีข้อมูลการรับบริการ',
-                'head' => ['ปีการศึกษา', 'ประเภทการรับบริการ', 'หน่วยบริการ', 'ห้องบริการ', 'ระดับชั้น', 'ครูผู้รับผิดชอบ'], 'rows' => $enrollRows],
+                'head' => ['ปีการศึกษา', 'ประเภท › ลักษณะการรับบริการ', 'ห้องเรียน/หน่วยบริการ/สถานที่', 'ห้องบริการ', 'ระดับชั้น', 'ครูผู้รับผิดชอบ'], 'rows' => $enrollRows],
         ];
 
         // 4. ความพิการและสุขภาพ (ข้อมูลอ่อนไหว)

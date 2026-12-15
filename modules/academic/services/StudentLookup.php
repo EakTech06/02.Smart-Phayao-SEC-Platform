@@ -101,7 +101,10 @@ final class StudentLookup
 
     public const GENDERS = ['male' => 'ชาย', 'female' => 'หญิง'];
 
-    /** ประเภทการรับบริการ => [ชื่อ, กลุ่ม center|outreach] */
+    /**
+     * ชื่อเดิมของลักษณะการรับบริการก่อนใช้ข้อมูลหลัก 3 ระดับ (service_types.code = UPPER(คีย์))
+     * ใช้เฉพาะรับไฟล์ CSV รูปแบบเดิมตอนนำเข้า · ตัวเลือก/ชื่อที่แสดงมาจากตาราง service_modes/service_types/service_locations
+     */
     public const SERVICE_TYPES = [
         'center_boarding' => ['ประจำ (ในศูนย์)', 'center'],
         'center_day' => ['ไป-กลับ (ในศูนย์)', 'center'],
@@ -111,14 +114,6 @@ final class StudentLookup
         'learning_center' => ['ศูนย์การเรียนเฉพาะความพิการ', 'outreach'],
     ];
 
-    public const SERVICE_GROUPS = ['center' => 'รับบริการที่ศูนย์', 'outreach' => 'รับบริการนอกศูนย์'];
-
-    /** ชื่อสั้นในช่องเลือกแบบ 2 ขั้น (เลือกกลุ่มก่อน แล้วเลือกประเภท) */
-    public const SERVICE_TYPE_SHORT = [
-        'center_boarding' => 'ประจำ',
-        'center_day' => 'ไป-กลับ',
-    ];
-
     /** ชื่อเดิม/ชื่ออื่นที่ยังรับได้ตอนนำเข้า CSV => service_type */
     public const SERVICE_TYPE_ALIASES = [
         'หน่วยบริการ' => 'service_unit',
@@ -126,11 +121,6 @@ final class StudentLookup
         'ประจำ' => 'center_boarding',
         'ไป-กลับ' => 'center_day',
     ];
-
-    public static function serviceTypeShort(string $type): string
-    {
-        return self::SERVICE_TYPE_SHORT[$type] ?? (self::SERVICE_TYPES[$type][0] ?? $type);
-    }
 
     public const PARENTS_STATUSES = [
         'together' => 'อยู่ร่วมกัน',
@@ -276,11 +266,6 @@ final class StudentLookup
         $i = array_search($grade, self::GRADE_LEVELS, true);
 
         return $i === false ? $grade : (self::GRADE_LEVELS[$i + 1] ?? $grade);
-    }
-
-    public static function serviceLabel(?string $type): string
-    {
-        return $type !== null ? (self::SERVICE_TYPES[$type][0] ?? $type) : '-';
     }
 
     /** ที่อยู่ JSON → ข้อความบรรทัดเดียว */

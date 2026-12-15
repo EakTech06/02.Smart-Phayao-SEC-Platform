@@ -457,3 +457,45 @@ WHERE r.code IN ('super_admin', 'admin');
 INSERT IGNORE INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'core.qrcode.read_all'
 WHERE r.code IN ('director', 'deputy_director');
+
+-- ข้อมูลห้องบริการ 3 ระดับ: ข้อมูลเริ่มต้นตามเอกสาร (migration 2026_12_18_service_structure)
+-- ---------------------------------------------------------------- ข้อมูลเริ่มต้น (ตามเอกสารระบบจัดการข้อมูลห้องเรียนและสถานที่ให้บริการ)
+INSERT IGNORE INTO service_modes (code, name_th, sort_order) VALUES
+('CENTER', 'รับบริการที่ศูนย์', 1),
+('OUTREACH', 'รับบริการนอกศูนย์', 2);
+
+INSERT IGNORE INTO service_types (service_mode_id, code, name_th, sort_order)
+SELECT m.id, v.code, v.name_th, v.sort_order FROM (
+  SELECT 'CENTER' AS mode, 'CENTER_BOARDING' AS code, 'ประจำ' AS name_th, 1 AS sort_order
+  UNION ALL SELECT 'CENTER', 'CENTER_DAY', 'ไป-กลับ', 2
+  UNION ALL SELECT 'OUTREACH', 'SERVICE_UNIT', 'ที่หน่วยบริการ', 1
+  UNION ALL SELECT 'OUTREACH', 'HOME', 'ที่บ้าน', 2
+  UNION ALL SELECT 'OUTREACH', 'HOSPITAL', 'ศูนย์การเรียนสำหรับโรงพยาบาล', 3
+  UNION ALL SELECT 'OUTREACH', 'LEARNING_CENTER', 'ศูนย์การเรียนเฉพาะความพิการ', 4
+) v JOIN service_modes m ON m.code = v.mode;
+
+-- department_id: หน่วยเดียวกับสังกัดย่อยของบุคลากร (จับคู่ด้วยชื่อหน่วยระดับ unit ที่ยังไม่ถูกผูก)
+INSERT IGNORE INTO service_locations (service_type_id, code, name_th, sort_order, department_id)
+SELECT t.id, v.code, v.name_th, v.sort_order,
+       (SELECT d.id FROM departments d WHERE d.type = 'unit' AND d.name_th = v.name_th ORDER BY d.id LIMIT 1)
+FROM (
+  SELECT 'CENTER_DAY' AS type, 'INTAKE' AS code, 'บริการแรกรับ' AS name_th, 1 AS sort_order
+  UNION ALL SELECT 'CENTER_DAY', 'EI_1', 'บริการช่วยเหลือระยะแรกเริ่ม (EI) 1', 2
+  UNION ALL SELECT 'CENTER_DAY', 'EI_2', 'บริการช่วยเหลือระยะแรกเริ่ม (EI) 2', 3
+  UNION ALL SELECT 'CENTER_DAY', 'EI_3', 'บริการช่วยเหลือระยะแรกเริ่ม (EI) 3', 4
+  UNION ALL SELECT 'CENTER_DAY', 'EI_4', 'บริการช่วยเหลือระยะแรกเริ่ม (EI) 4', 5
+  UNION ALL SELECT 'CENTER_DAY', 'EI_5', 'บริการช่วยเหลือระยะแรกเริ่ม (EI) 5', 6
+  UNION ALL SELECT 'CENTER_DAY', 'EI_6', 'บริการช่วยเหลือระยะแรกเริ่ม (EI) 6', 7
+  UNION ALL SELECT 'CENTER_DAY', 'READINESS', 'เตรียมความพร้อม', 8
+  UNION ALL SELECT 'SERVICE_UNIT', 'SU_DOKKHAMTAI', 'หน่วยบริการดอกคำใต้', 1
+  UNION ALL SELECT 'SERVICE_UNIT', 'SU_PONG', 'หน่วยบริการปง', 2
+  UNION ALL SELECT 'SERVICE_UNIT', 'SU_PHUSANG', 'หน่วยบริการภูซาง', 3
+  UNION ALL SELECT 'SERVICE_UNIT', 'SU_MAECHAI', 'หน่วยบริการแม่ใจ', 4
+  UNION ALL SELECT 'SERVICE_UNIT', 'SU_PHUKAMYAO', 'หน่วยบริการภูกามยาว', 5
+  UNION ALL SELECT 'SERVICE_UNIT', 'SU_CHUN', 'หน่วยบริการจุน', 6
+  UNION ALL SELECT 'SERVICE_UNIT', 'SU_CHIANGKHAM', 'หน่วยบริการเชียงคำ', 7
+  UNION ALL SELECT 'SERVICE_UNIT', 'SU_CHIANGMUAN', 'หน่วยบริการเชียงม่วน', 8
+  UNION ALL SELECT 'HOME', 'HOME_1', 'เครือข่ายให้บริการที่บ้าน 1', 1
+  UNION ALL SELECT 'HOME', 'HOME_2', 'เครือข่ายให้บริการที่บ้าน 2', 2
+  UNION ALL SELECT 'HOSPITAL', 'HOSP_PHAYAO', 'โรงพยาบาลพะเยา', 1
+) v JOIN service_types t ON t.code = v.type;

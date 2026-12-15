@@ -338,4 +338,5 @@ $action = url($isEdit ? '/academic/students/' . (int) $student['id'] : '/academi
 <datalist id="tribe-options"><?php foreach (StudentLookup::TRIBES as $t): ?><option value="<?= e($t) ?>"><?php endforeach; ?></datalist>
 <datalist id="occupation-options"><?php foreach (StudentLookup::OCCUPATIONS as $t): ?><option value="<?= e($t) ?>"><?php endforeach; ?></datalist>
 <datalist id="province-options"><?php foreach (StudentLookup::PROVINCES as $t): ?><option value="<?= e($t) ?>"><?php endforeach; ?></datalist>
+<script src="<?= e(asset('js/service-structure-select.js')) ?>" defer></script>
 <script src="<?= e(asset('js/academic-students.js')) ?>" defer></script>

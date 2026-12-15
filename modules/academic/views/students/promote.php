@@ -148,7 +148,7 @@ $selectedIds = array_map('intval', array_column($ready, 'id'));
                   <?php if ($c['status'] !== 'active'): ?><span class="badge text-bg-<?= e(StudentLookup::STATUSES[$c['status']][1]) ?>"><?= e(StudentLookup::statusLabel($c['status'])) ?></span><?php endif; ?>
                 </td>
                 <td class="small"><?= $c['room_code'] ? e($c['room_code'] . ' ' . $c['room_name']) : '-' ?><?= $c['grade_level'] ? '<div class="text-muted">' . e($c['grade_level']) . '</div>' : '' ?></td>
-                <td class="small"><?= e(StudentLookup::serviceLabel($c['service_type'])) ?><?= $c['department_name'] ? '<div class="text-muted">' . e($c['department_name']) . '</div>' : '' ?></td>
+                <td class="small"><?= e((string) $c['service_type_name']) ?><?= $c['service_location_name'] ? '<div class="text-muted">' . e($c['service_location_name']) . '</div>' : '' ?></td>
                 <td class="small">
                   <?= $c['teacher_name'] ? e($c['teacher_name']) : '-' ?>
                   <?php if ($c['teacher_name'] && $c['teacher_status'] !== 'active'): ?><span class="badge text-bg-warning">ไม่ได้ปฏิบัติงานแล้ว</span><?php endif; ?>

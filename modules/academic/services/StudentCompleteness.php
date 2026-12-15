@@ -94,9 +94,12 @@ final class StudentCompleteness
         if ($enrollment === null) {
             $checks['service'] = ['บันทึกการรับบริการปีการศึกษาปัจจุบัน' => false];
         } else {
-            $checks['service'] = ['ประเภทการรับบริการ' => self::filled($enrollment['service_type'] ?? null)];
-            if (($enrollment['service_type'] ?? '') === 'service_unit') {
-                $checks['service']['หน่วยบริการ'] = self::filled($enrollment['department_id'] ?? null);
+            $checks['service'] = ['ลักษณะการรับบริการ' => self::filled($enrollment['service_type_id'] ?? null)];
+            // ลักษณะที่มีรายการย่อย ต้องระบุห้องเรียน/หน่วยบริการ/สถานที่
+            if (!empty($enrollment['service_type_id']) && Database::instance()->fetchColumn(
+                'SELECT 1 FROM service_locations WHERE service_type_id = ? AND is_active = 1 LIMIT 1', [(int) $enrollment['service_type_id']]
+            ) !== null) {
+                $checks['service']['ห้องเรียน/หน่วยบริการ/สถานที่'] = self::filled($enrollment['service_location_id'] ?? null);
             }
             $checks['service']['ห้องบริการ'] = self::filled($enrollment['service_room_id'] ?? null);
             $checks['service']['ระดับชั้น'] = self::filled($enrollment['grade_level'] ?? null);
@@ -277,8 +280,10 @@ final class StudentCompleteness
         }
         $enrollments = [];
         foreach ($db->fetchAll(
-            "SELECT en.*, d.name_th AS department_name, r.room_code FROM academic_student_enrollments en
+            "SELECT en.*, d.name_th AS department_name, stp.name_th AS service_type_name, sl.name_th AS service_location_name, r.room_code
+             FROM academic_student_enrollments en
              LEFT JOIN departments d ON d.id = en.department_id LEFT JOIN service_rooms r ON r.id = en.service_room_id
+             LEFT JOIN service_types stp ON stp.id = en.service_type_id LEFT JOIN service_locations sl ON sl.id = en.service_location_id
              WHERE en.academic_year_id = ? AND en.student_id IN ({$sub})",
             array_merge([$yearId], $params)
         ) as $en) {

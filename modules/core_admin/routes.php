@@ -20,6 +20,7 @@ use Modules\CoreAdmin\Controllers\QrRedirectController;
 use Modules\CoreAdmin\Controllers\ReportController;
 use Modules\CoreAdmin\Controllers\RoleController;
 use Modules\CoreAdmin\Controllers\ServiceRoomController;
+use Modules\CoreAdmin\Controllers\ServiceStructureController;
 use Modules\CoreAdmin\Controllers\SessionController;
 use Modules\CoreAdmin\Controllers\SettingController;
 use Modules\CoreAdmin\Controllers\TelegramController;
@@ -123,6 +124,11 @@ $router->group(['middleware' => ['auth', 'password.fresh']], static function (Ro
     $r->get('/service-rooms/{id:\d+}/edit', [ServiceRoomController::class, 'edit'], ['perm:core.service_rooms.manage_all']);
     $r->put('/service-rooms/{id:\d+}', [ServiceRoomController::class, 'update'], ['csrf', 'perm:core.service_rooms.manage_all']);
     $r->delete('/service-rooms/{id:\d+}', [ServiceRoomController::class, 'destroy'], ['csrf', 'perm:core.service_rooms.manage_all']);
+    // ข้อมูลหลัก 3 ระดับ: ประเภท / ลักษณะ / ห้องเรียน-สถานที่ให้บริการ (หน้ารายการ = /service-rooms?tab=...)
+    $r->post('/service-structure/{level:modes|types|locations}', [ServiceStructureController::class, 'store'], ['csrf', 'perm:core.service_rooms.manage_all']);
+    $r->put('/service-structure/{level:modes|types|locations}/{id:\d+}', [ServiceStructureController::class, 'update'], ['csrf', 'perm:core.service_rooms.manage_all']);
+    $r->post('/service-structure/{level:modes|types|locations}/{id:\d+}/active', [ServiceStructureController::class, 'toggle'], ['csrf', 'perm:core.service_rooms.manage_all']);
+    $r->post('/service-structure/{level:modes|types|locations}/{id:\d+}/move', [ServiceStructureController::class, 'move'], ['csrf', 'perm:core.service_rooms.manage_all']);
 
     // ข้อมูลฝ่าย: สังกัดบุคลากร 3 ระดับ (สังกัดหลัก/สังกัดรอง/สังกัดย่อย) = ฝ่าย/หน่วยสำหรับสิทธิ์ผู้ใช้งานด้วย
     $r->get('/departments', [DepartmentController::class, 'index'], ['perm:core.departments.read_all']);

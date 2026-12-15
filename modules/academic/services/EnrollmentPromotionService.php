@@ -61,13 +61,15 @@ final class EnrollmentPromotionService
 
         return Database::instance()->fetchAll(
             "SELECT s.id, s.student_code, s.title_name, s.first_name, s.last_name, s.nickname, s.status,
-                    en.service_type, en.grade_level, en.department_id, en.service_room_id, en.responsible_employee_id,
-                    d.name_th AS department_name, r.room_code, r.name_th AS room_name,
+                    en.service_type_id, en.service_location_id, en.grade_level, en.department_id, en.service_room_id, en.responsible_employee_id,
+                    d.name_th AS department_name, stp.name_th AS service_type_name, sl.name_th AS service_location_name, r.room_code, r.name_th AS room_name,
                     TRIM(CONCAT(COALESCE(t.title_name, ''), t.first_name, ' ', t.last_name)) AS teacher_name, t.status AS teacher_status,
                     tgt.id AS target_enrollment_id
              FROM academic_student_enrollments en
              JOIN academic_students s ON s.id = en.student_id
              LEFT JOIN departments d ON d.id = en.department_id
+             LEFT JOIN service_types stp ON stp.id = en.service_type_id
+             LEFT JOIN service_locations sl ON sl.id = en.service_location_id
              LEFT JOIN service_rooms r ON r.id = en.service_room_id
              LEFT JOIN employees t ON t.id = en.responsible_employee_id
              LEFT JOIN academic_student_enrollments tgt ON tgt.student_id = s.id AND tgt.academic_year_id = ?
@@ -127,6 +129,15 @@ final class EnrollmentPromotionService
         ) as $m) {
             $roomMap[(int) $m['old_id']] = (int) $m['new_id'];
         }
+        // ห้องปีใหม่อยู่ในลักษณะ/สถานที่ใด (การรับบริการปีใหม่ใช้ตามห้อง เพื่อให้สถิติรายปีตรงกับห้องที่นักเรียนอยู่จริง)
+        $roomStructure = [];
+        foreach ($db->fetchAll(
+            'SELECT r.id, r.service_type_id, r.service_location_id, l.department_id FROM service_rooms r
+             LEFT JOIN service_locations l ON l.id = r.service_location_id WHERE r.academic_year_id = ? AND r.service_type_id IS NOT NULL',
+            [$toYearId]
+        ) as $r) {
+            $roomStructure[(int) $r['id']] = $r;
+        }
         $active = array_flip(array_map('intval', array_column(
             $db->fetchAll("SELECT id FROM employees WHERE deleted_at IS NULL AND status = 'active'"), 'id'
         )));
@@ -140,7 +151,7 @@ final class EnrollmentPromotionService
         );
 
         $result = ['created' => 0, 'skipped' => count($studentIds) - count($sources), 'no_room' => 0];
-        $db->transaction(static function (Database $db) use ($sources, $toYearId, $targetRoom, $fixedRoomId, $roomMap, $gradeMode, $copyTeacher, $active, &$result): void {
+        $db->transaction(static function (Database $db) use ($sources, $toYearId, $targetRoom, $fixedRoomId, $roomMap, $roomStructure, $gradeMode, $copyTeacher, $active, &$result): void {
             foreach ($sources as $src) {
                 $exists = $db->fetchColumn(
                     'SELECT 1 FROM academic_student_enrollments WHERE student_id = ? AND academic_year_id = ?',
@@ -160,11 +171,17 @@ final class EnrollmentPromotionService
                 }
                 $teacher = $copyTeacher && $src['responsible_employee_id'] !== null && isset($active[(int) $src['responsible_employee_id']])
                     ? (int) $src['responsible_employee_id'] : null;
+                $structure = $roomId !== null ? ($roomStructure[$roomId] ?? null) : null;
                 $db->insert('academic_student_enrollments', [
                     'student_id' => (int) $src['student_id'],
                     'academic_year_id' => $toYearId,
-                    'service_type' => $src['service_type'],
-                    'department_id' => $src['department_id'],
+                    'service_type_id' => $structure !== null ? (int) $structure['service_type_id'] : (int) $src['service_type_id'],
+                    'service_location_id' => $structure !== null
+                        ? ($structure['service_location_id'] !== null ? (int) $structure['service_location_id'] : null)
+                        : ($src['service_location_id'] !== null ? (int) $src['service_location_id'] : null),
+                    'department_id' => $structure !== null
+                        ? ($structure['department_id'] !== null ? (int) $structure['department_id'] : null)
+                        : $src['department_id'],
                     'service_room_id' => $roomId,
                     'grade_level' => $gradeMode === 'next' ? StudentLookup::nextGrade($src['grade_level']) : $src['grade_level'],
                     'responsible_employee_id' => $teacher,

@@ -13,6 +13,7 @@ use Modules\CoreAdmin\Models\ServiceRoomModel;
 /**
  * ข้อมูลห้องบริการ: รหัสห้อง R### ไม่ซ้ำภายในปีการศึกษา, ระดับชั้นของห้อง,
  * ครูประจำชั้นได้หลายคน (จากข้อมูลบุคลากร คนแรก = ครูหลัก)
+ * อยู่ภายใต้ข้อมูลหลัก 3 ระดับ: service_type_id (ลักษณะ) + service_location_id (ห้องเรียน/สถานที่ ว่างได้ถ้าลักษณะไม่มีรายการย่อย)
  */
 final class ServiceRoomService
 {
@@ -33,6 +34,8 @@ final class ServiceRoomService
         'name_th' => 'ชื่อห้องบริการ',
         'grade_level' => 'ระดับชั้น',
         'teacher_ids' => 'ครูประจำชั้น',
+        'service_type_id' => 'ลักษณะการรับบริการ',
+        'service_location_id' => 'ห้องเรียน/หน่วยบริการ/สถานที่',
     ];
 
     public static function rules(): array
@@ -42,6 +45,8 @@ final class ServiceRoomService
             'academic_year_id' => 'required|integer',
             'name_th' => 'required|max:255',
             'grade_level' => 'nullable|max:50',
+            'service_type_id' => 'nullable|integer',
+            'service_location_id' => 'nullable|integer',
         ];
     }
 
@@ -87,7 +92,7 @@ final class ServiceRoomService
     /** @param list<int> $teacherIds */
     public static function create(array $data, array $teacherIds): int
     {
-        $row = self::row($data, null);
+        $row = self::row($data, null, null);
         $teacherIds = self::checkTeachers($teacherIds, [], $row['academic_year_id'], null);
         $db = Database::instance();
         $id = $db->transaction(static function () use ($db, $row, $teacherIds): int {
@@ -106,7 +111,7 @@ final class ServiceRoomService
     {
         $id = (int) $current['id'];
         $before = self::snapshot($id);
-        $row = self::row($data, $id);
+        $row = self::row($data, $id, $current);
         $teacherIds = self::checkTeachers($teacherIds, ServiceRoomModel::teacherIds($id), $row['academic_year_id'], $id);
         $db = Database::instance();
         $db->transaction(static function () use ($db, $id, $row, $teacherIds): void {
@@ -119,6 +124,11 @@ final class ServiceRoomService
     public static function delete(array $current): void
     {
         $id = (int) $current['id'];
+        // ห้องที่มีประวัติการรับบริการของนักเรียนอ้างถึง ห้ามลบ (ประวัติรายปีและสถิติย้อนหลังจะหาย)
+        $used = (int) Database::instance()->fetchColumn('SELECT COUNT(*) FROM academic_student_enrollments WHERE service_room_id = ?', [$id]);
+        if ($used > 0) {
+            throw new ValidationException(['room' => ["ห้อง {$current['room_code']} มีนักเรียนรับบริการอยู่ {$used} รายการ ลบไม่ได้ (ย้ายนักเรียนออกก่อน หรือคงห้องไว้เป็นประวัติ)"]]);
+        }
         $before = self::snapshot($id);
         Database::instance()->delete('service_rooms', ['id' => $id]); // service_room_teachers ลบตาม (CASCADE)
         Audit::log('service_room.deleted', 'core', 'service_rooms', $id, $before);
@@ -135,7 +145,7 @@ final class ServiceRoomService
         return ($teacher['deleted_at'] ?? null) !== null || ($teacher['status'] ?? '') !== 'active';
     }
 
-    private static function row(array $data, ?int $id): array
+    private static function row(array $data, ?int $id, ?array $current): array
     {
         $db = Database::instance();
         $errors = [];
@@ -152,6 +162,15 @@ final class ServiceRoomService
             $errors['room_code'][] = "รหัส {$code} มีอยู่แล้วในปีการศึกษานี้";
         }
 
+        // ข้อมูลหลัก 3 ระดับ: ลักษณะต้องเลือก, สถานที่ต้องอยู่ใต้ลักษณะนั้น (ลักษณะที่ไม่มีรายการย่อยเว้นว่างได้)
+        $typeId = !empty($data['service_type_id']) ? (int) $data['service_type_id'] : null;
+        $locationId = !empty($data['service_location_id']) ? (int) $data['service_location_id'] : null;
+        $chain = ServiceStructureService::checkChain($typeId, $locationId, [
+            'type' => isset($current['service_type_id']) ? (int) $current['service_type_id'] : null,
+            'location' => isset($current['service_location_id']) ? (int) $current['service_location_id'] : null,
+        ], 'service_type_id', 'service_location_id');
+        $errors += $chain['errors'];
+
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
@@ -162,6 +181,8 @@ final class ServiceRoomService
             'academic_year_id' => $yearId,
             'name_th' => trim((string) $data['name_th']),
             'grade_level' => $grade !== '' ? $grade : null,
+            'service_type_id' => $typeId,
+            'service_location_id' => $locationId,
         ];
     }
 
@@ -230,6 +251,9 @@ final class ServiceRoomService
             'year_be' => $room['year_be'] ?? null,
             'name_th' => $room['name_th'] ?? null,
             'grade_level' => $room['grade_level'] ?? null,
+            'service_type_id' => $room['service_type_id'] ?? null,
+            'service_location_id' => $room['service_location_id'] ?? null,
+            'structure' => ServiceStructureService::pathLabel($room['service_mode_name'] ?? null, $room['service_type_name'] ?? null, $room['service_location_name'] ?? null),
             'teacher_ids' => array_map(static fn (array $t): int => (int) $t['id'], $room['teachers'] ?? []),
             'teachers' => array_map([self::class, 'teacherName'], $room['teachers'] ?? []),
         ];

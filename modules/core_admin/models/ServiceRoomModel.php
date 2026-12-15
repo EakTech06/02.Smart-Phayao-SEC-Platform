@@ -10,10 +10,16 @@ final class ServiceRoomModel extends Model
 {
     protected static string $table = 'service_rooms';
 
+    /** students = จำนวนนักเรียนที่บันทึกการรับบริการปีนั้นไว้ในห้องนี้ */
     private const SELECT = 'SELECT sr.id, sr.room_code, sr.academic_year_id, sr.name_th, sr.grade_level,
-            sr.created_at, sr.updated_at, ay.year_be
+            sr.service_type_id, sr.service_location_id, sr.created_at, sr.updated_at, ay.year_be,
+            sm.id AS service_mode_id, sm.name_th AS service_mode_name, st.name_th AS service_type_name, sl.name_th AS service_location_name,
+            (SELECT COUNT(*) FROM academic_student_enrollments en WHERE en.service_room_id = sr.id) AS students
         FROM service_rooms sr
-        JOIN academic_years ay ON ay.id = sr.academic_year_id';
+        JOIN academic_years ay ON ay.id = sr.academic_year_id
+        LEFT JOIN service_types st ON st.id = sr.service_type_id
+        LEFT JOIN service_modes sm ON sm.id = st.service_mode_id
+        LEFT JOIN service_locations sl ON sl.id = sr.service_location_id';
 
     /**
      * แต่ละแถวมี teachers = รายชื่อครูประจำชั้น (เรียงครูหลักก่อน)
@@ -27,12 +33,17 @@ final class ServiceRoomModel extends Model
             $sql .= ' AND sr.academic_year_id = ?';
             $params[] = (int) $filters['academic_year_id'];
         }
+        if (!empty($filters['service_type_id'])) {
+            $sql .= ' AND sr.service_type_id = ?';
+            $params[] = (int) $filters['service_type_id'];
+        }
         if (($filters['q'] ?? '') !== '') {
             $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $filters['q']) . '%';
             $sql .= " AND (sr.room_code LIKE ? ESCAPE '!' OR sr.name_th LIKE ? ESCAPE '!' OR sr.grade_level LIKE ? ESCAPE '!'
-                      OR EXISTS (SELECT 1 FROM service_room_teachers st JOIN employees e ON e.id = st.employee_id
-                                 WHERE st.service_room_id = sr.id AND (e.first_name LIKE ? ESCAPE '!' OR e.last_name LIKE ? ESCAPE '!')))";
-            array_push($params, $like, $like, $like, $like, $like);
+                      OR st.name_th LIKE ? ESCAPE '!' OR sl.name_th LIKE ? ESCAPE '!'
+                      OR EXISTS (SELECT 1 FROM service_room_teachers rt JOIN employees e ON e.id = rt.employee_id
+                                 WHERE rt.service_room_id = sr.id AND (e.first_name LIKE ? ESCAPE '!' OR e.last_name LIKE ? ESCAPE '!')))";
+            array_push($params, $like, $like, $like, $like, $like, $like, $like);
         }
 
         return self::withTeachers(static::db()->fetchAll($sql . ' ORDER BY ay.year_be DESC, sr.room_code', $params));

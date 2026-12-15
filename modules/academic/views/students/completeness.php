@@ -115,7 +115,7 @@ $color = static fn (int $score): string => $score >= 100 ? 'success' : ($score >
             <a href="<?= e(url('/academic/students/' . (int) $c['student']['id'] . '#health')) ?>" class="fw-semibold text-decoration-none"><?= e(StudentService::displayName($c['student'])) ?></a>
             <span class="font-monospace small text-muted"><?= e($c['student']['student_code']) ?></span>
             <?php if ($c['enrollment'] !== null): ?>
-              <span class="small text-muted">· <?= e(StudentLookup::serviceLabel($c['enrollment']['service_type'])) ?><?= $c['enrollment']['department_name'] ? ' ' . e($c['enrollment']['department_name']) : '' ?></span>
+              <span class="small text-muted">· <?= e((string) ($c['enrollment']['service_type_name'] ?? '')) ?><?= !empty($c['enrollment']['service_location_name']) ? ' ' . e($c['enrollment']['service_location_name']) : '' ?></span>
             <?php endif; ?>
           </div>
           <div class="small">

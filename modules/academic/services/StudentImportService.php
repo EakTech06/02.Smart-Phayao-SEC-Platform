@@ -31,8 +31,8 @@ final class StudentImportService
     /** คอลัมน์การรับบริการ (เฉพาะนักเรียนใหม่) => ชื่อภาษาไทย */
     public const ENROLL_COLUMNS = [
         'enroll_year' => 'ปีการศึกษา (พ.ศ.)',
-        'enroll_service_type' => 'ประเภทการรับบริการ',
-        'enroll_unit' => 'หน่วยบริการ (รหัสหรือชื่อ)',
+        'enroll_service_type' => 'ลักษณะการรับบริการ (รหัสหรือชื่อ)',
+        'enroll_unit' => 'ห้องเรียน/หน่วยบริการ/สถานที่ (รหัสหรือชื่อ)',
         'enroll_room_code' => 'รหัสห้องบริการ',
         'enroll_grade_level' => 'ระดับชั้น',
         'enroll_teacher_code' => 'รหัสบุคลากรครูผู้รับผิดชอบ',
@@ -97,7 +97,11 @@ final class StudentImportService
             'scout_level' => StudentLookup::SCOUT_LEVELS,
             'scout_group' => StudentLookup::SCOUT_GROUPS,
             'redcross_status' => StudentLookup::REDCROSS_STATUSES,
-            'enroll_service_type' => $first(StudentLookup::SERVICE_TYPES),
+            // ลักษณะการรับบริการจากข้อมูลหลัก (รหัส => ชื่อ)
+            'enroll_service_type' => array_column(Database::instance()->fetchAll(
+                'SELECT t.code, t.name_th FROM service_types t JOIN service_modes m ON m.id = t.service_mode_id
+                 WHERE t.is_active = 1 AND m.is_active = 1 ORDER BY m.sort_order, t.sort_order'
+            ), 'name_th', 'code'),
         ];
     }
 
@@ -115,7 +119,7 @@ final class StudentImportService
             'mother_title_name' => 'นาง', 'mother_first_name' => 'สมศรี', 'mother_last_name' => 'นำเข้าข้อมูล',
             'mother_occupation' => 'รับจ้าง', 'mother_phone' => '0812345678',
             'child_order' => '1', 'scout_level' => '00', 'scout_group' => '9', 'redcross_status' => '9',
-            'enroll_year' => '', 'enroll_service_type' => 'ไป-กลับ (ในศูนย์)', 'enroll_grade_level' => 'เตรียมความพร้อม',
+            'enroll_year' => '', 'enroll_service_type' => 'ไป-กลับ', 'enroll_unit' => 'บริการแรกรับ', 'enroll_grade_level' => 'เตรียมความพร้อม',
         ]);
 
         return "\xEF\xBB\xBF" . self::csvLine(self::columns()) . self::csvLine(array_values($example));
@@ -259,9 +263,13 @@ final class StudentImportService
         $saved = Database::instance()->fetch('SELECT * FROM academic_students WHERE id = ?', [$id]) ?? [];
         $saved['address_registered'] = json_decode((string) ($saved['address_registered'] ?? ''), true);
         $enrollment = null;
-        if ($action === 'create' && !empty($data['enroll_service_type'])) {
-            $year = Database::instance()->fetchColumn('SELECT name FROM academic_years WHERE id = ?', [(int) $data['enroll_academic_year_id']]);
-            $enrollment = StudentLookup::serviceLabel((string) $data['enroll_service_type']) . ' · ' . $year;
+        if ($action === 'create' && !empty($data['enroll_service_type_id'])) {
+            $db = Database::instance();
+            $year = $db->fetchColumn('SELECT name FROM academic_years WHERE id = ?', [(int) $data['enroll_academic_year_id']]);
+            $type = $db->fetchColumn('SELECT name_th FROM service_types WHERE id = ?', [(int) $data['enroll_service_type_id']]);
+            $place = !empty($data['enroll_service_location_id'])
+                ? $db->fetchColumn('SELECT name_th FROM service_locations WHERE id = ?', [(int) $data['enroll_service_location_id']]) : null;
+            $enrollment = $type . ($place ? ' · ' . $place : '') . ' · ' . $year;
         }
 
         return [
@@ -349,10 +357,13 @@ final class StudentImportService
         }
         $db = Database::instance();
         $errors = [];
+        // ลักษณะการรับบริการ: รหัส/ชื่อในข้อมูลหลัก หรือชื่อเดิมก่อนใช้ข้อมูลหลัก 3 ระดับ (เช่น "ไป-กลับ (ในศูนย์)")
         $rawType = trim((string) ($r['enroll_service_type'] ?? ''));
-        $type = StudentLookup::SERVICE_TYPE_ALIASES[$rawType] ?? self::mapChoice($rawType, self::choices()['enroll_service_type']);
-        if (!isset(StudentLookup::SERVICE_TYPES[$type])) {
-            $errors['enroll_service_type'][] = 'กรุณาระบุประเภทการรับบริการเมื่อกรอกข้อมูลการรับบริการ';
+        $legacy = StudentLookup::SERVICE_TYPE_ALIASES[$rawType] ?? self::mapChoice($rawType, array_map(static fn (array $v): string => $v[0], StudentLookup::SERVICE_TYPES));
+        $code = isset(StudentLookup::SERVICE_TYPES[$legacy]) ? strtoupper($legacy) : self::mapChoice($rawType, self::choices()['enroll_service_type']);
+        $typeId = $rawType === '' ? null : $db->fetchColumn('SELECT id FROM service_types WHERE code = ? OR name_th = ?', [strtoupper($code), $rawType]);
+        if ($typeId === null) {
+            $errors['enroll_service_type'][] = $rawType === '' ? 'กรุณาระบุลักษณะการรับบริการเมื่อกรอกข้อมูลการรับบริการ' : "ไม่พบลักษณะการรับบริการ \"{$rawType}\"";
         }
         $yearId = isset($r['enroll_year'])
             ? $db->fetchColumn('SELECT id FROM academic_years WHERE year_be = ?', [(int) $r['enroll_year']])
@@ -360,18 +371,26 @@ final class StudentImportService
         if ($yearId === null) {
             $errors['enroll_academic_year_id'][] = isset($r['enroll_year']) ? "ไม่พบปีการศึกษา {$r['enroll_year']}" : 'ยังไม่ได้ตั้งปีการศึกษาปัจจุบัน';
         }
-        $unitId = null;
-        if (isset($r['enroll_unit'])) {
-            $unitId = $db->fetchColumn('SELECT id FROM departments WHERE (code = ? OR name_th = ?) AND is_active = 1', [$r['enroll_unit'], $r['enroll_unit']]);
-            if ($unitId === null) {
-                $errors['enroll_department_id'][] = "ไม่พบหน่วยบริการ \"{$r['enroll_unit']}\"";
+        // สถานที่ให้บริการ: รหัส/ชื่อของสถานที่ในลักษณะนั้น หรือรหัส/ชื่อหน่วยสิทธิ์ที่ผูกไว้ (เช่น SU_MAECHAI)
+        $locationId = null;
+        if (isset($r['enroll_unit']) && $typeId !== null) {
+            $locationId = $db->fetchColumn(
+                'SELECT l.id FROM service_locations l LEFT JOIN departments d ON d.id = l.department_id
+                 WHERE l.service_type_id = ? AND (l.code = ? OR l.name_th = ? OR d.code = ? OR d.name_th = ?) LIMIT 1',
+                [(int) $typeId, strtoupper((string) $r['enroll_unit']), $r['enroll_unit'], $r['enroll_unit'], $r['enroll_unit']]
+            );
+            if ($locationId === null) {
+                $errors['enroll_service_location_id'][] = "ไม่พบห้องเรียน/หน่วยบริการ/สถานที่ \"{$r['enroll_unit']}\" ในลักษณะการรับบริการที่ระบุ";
             }
         }
         $roomId = null;
         if (isset($r['enroll_room_code']) && $yearId !== null) {
-            $roomId = $db->fetchColumn('SELECT id FROM service_rooms WHERE room_code = ? AND academic_year_id = ?', [$r['enroll_room_code'], $yearId]);
+            $room = $db->fetch('SELECT id, service_location_id FROM service_rooms WHERE room_code = ? AND academic_year_id = ?', [$r['enroll_room_code'], $yearId]);
+            $roomId = $room['id'] ?? null;
             if ($roomId === null) {
                 $errors['enroll_service_room_id'][] = "ไม่พบห้องบริการรหัส {$r['enroll_room_code']} ในปีการศึกษาที่ระบุ";
+            } elseif ($locationId === null && !isset($r['enroll_unit'])) {
+                $locationId = $room['service_location_id']; // ไม่ระบุสถานที่: ใช้สถานที่ของห้อง
             }
         }
         $teacherId = null;
@@ -386,8 +405,8 @@ final class StudentImportService
         }
 
         return [
-            'enroll_academic_year_id' => (string) $yearId, 'enroll_service_type' => $type,
-            'enroll_department_id' => $unitId !== null ? (string) $unitId : '', 'enroll_service_room_id' => $roomId !== null ? (string) $roomId : '',
+            'enroll_academic_year_id' => (string) $yearId, 'enroll_service_type_id' => (string) $typeId,
+            'enroll_service_location_id' => $locationId !== null ? (string) $locationId : '', 'enroll_service_room_id' => $roomId !== null ? (string) $roomId : '',
             'enroll_grade_level' => (string) ($r['enroll_grade_level'] ?? ''), 'enroll_responsible_employee_id' => $teacherId !== null ? (string) $teacherId : '',
             'enroll_note' => (string) ($r['enroll_note'] ?? ''),
         ];

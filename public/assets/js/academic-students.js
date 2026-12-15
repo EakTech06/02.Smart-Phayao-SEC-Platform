@@ -69,33 +69,9 @@
     opt.disabled = !show;
   };
 
-  // ประเภทการรับบริการ 2 ขั้น: กลุ่ม (ที่ศูนย์/นอกศูนย์) → ประเภท, "ที่หน่วยบริการ" → เลือกหน่วยบริการ
-  const group = document.querySelector('[data-service-group]');
-  const type = document.querySelector('[data-service-type]');
-  if (group && type) {
-    const unitField = document.querySelector('.enroll-unit-field');
-    const unit = unitField ? unitField.querySelector('select') : null;
-    const syncUnit = () => {
-      const isUnit = type.value === 'service_unit';
-      toggle(unitField, isUnit);
-      if (!isUnit && unit) unit.value = '';
-    };
-    const syncGroup = () => {
-      Array.from(type.options).forEach((opt) => {
-        if (opt.dataset.group) showOption(opt, opt.dataset.group === group.value);
-      });
-      if (type.selectedOptions[0] && type.selectedOptions[0].disabled) type.value = '';
-      type.options[0].textContent = group.value ? '-- เลือกประเภท --' : '-- เลือกกลุ่มก่อน --';
-    };
-    group.addEventListener('change', () => {
-      syncGroup();
-      syncUnit();
-    });
-    type.addEventListener('change', syncUnit);
-    syncGroup();
-  }
+  // ประเภท → ลักษณะ → สถานที่ให้บริการ จัดการโดย service-structure-select.js (event structure:change)
 
-  // ห้องบริการแสดงเฉพาะของปีการศึกษาที่เลือก
+  // ห้องบริการแสดงเฉพาะของปีการศึกษา + ลักษณะ + สถานที่ที่เลือก (ข้อมูลหลัก 3 ระดับ)
   const year = document.querySelector('[data-enroll-year]');
   const room = document.querySelector('[data-room-select]');
   if (year && room) {
@@ -124,16 +100,23 @@
         teacher.options[0].textContent = hasRoom && ids.length === 0 ? '-- ห้องนี้ยังไม่มีครูประจำชั้น --' : '-- ไม่ระบุ --';
       }
     };
+    const ssType = document.querySelector('[data-ss-type]');
+    const ssLocation = document.querySelector('[data-ss-location]');
+    const roomMatches = (opt) => opt.dataset.year === year.value
+      && (!ssType || !ssType.value || opt.dataset.type === ssType.value)
+      && (!ssLocation || !ssLocation.value || opt.dataset.location === ssLocation.value);
     const syncRooms = () => {
+      let changed = false;
       Array.from(room.options).forEach((opt) => {
         if (!opt.dataset.year) return;
-        const match = opt.dataset.year === year.value;
+        const match = roomMatches(opt);
         showOption(opt, match);
-        if (!match && opt.selected) room.value = '';
+        if (!match && opt.selected) { room.value = ''; changed = true; }
       });
-      syncTeachers(null);
+      if (changed) syncTeachers(null);
     };
-    year.addEventListener('change', syncRooms);
+    year.addEventListener('change', () => { syncRooms(); syncTeachers(null); });
+    document.addEventListener('structure:change', syncRooms);
     room.addEventListener('change', () => {
       syncTeachers(null);
       // ดึงระดับชั้นของห้อง
@@ -142,7 +125,7 @@
     });
     // ตอนเปิดฟอร์ม: กรองครูตามห้องเดิม แต่ไม่เปลี่ยนค่าที่บันทึกไว้
     Array.from(room.options).forEach((opt) => {
-      if (opt.dataset.year) showOption(opt, opt.dataset.year === year.value);
+      if (opt.dataset.year) showOption(opt, roomMatches(opt));
     });
     if (teacher && room.value) syncTeachers(teacher.value);
   }
