@@ -32,3 +32,6 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# ไฟล์สำรองฐานข้อมูล (มีข้อมูลส่วนบุคคลของบุคลากร/นักเรียน ห้าม commit)
+database/Backup/
