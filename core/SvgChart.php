@@ -114,6 +114,48 @@ final class SvgChart
         return $out . '</svg>';
     }
 
+    /**
+     * กราฟแท่งแนวตั้งสำหรับข้อมูลตามลำดับเวลา (รายวัน/รายชั่วโมง) · แสดงป้ายแกน X ทุก $every แท่ง
+     * @param list<string> $labels ป้ายใต้แท่ง
+     * @param list<int|float> $values
+     * @param list<string>|null $titles ข้อความเมื่อชี้ (ค่าเริ่มต้น = ป้าย)
+     */
+    public static function columns(array $labels, array $values, string $label, int $width = 720, int $height = 220, int $every = 1, ?array $titles = null, string $color = ''): string
+    {
+        $n = max(1, count($values));
+        $padL = 34;
+        $padB = 26;
+        $plotW = $width - $padL - 6;
+        $plotH = $height - $padB - 10;
+        $max = max(1.0, (float) max($values ?: [0]));
+        // เส้นแบ่งแกน Y เป็นจำนวนเต็มที่อ่านง่าย
+        $step = max(1, (int) ceil($max / 4));
+        $top = $step * (int) ceil($max / $step);
+        $slot = $plotW / $n;
+        $barW = max(1.0, min(28.0, $slot * 0.7));
+        $fill = self::h($color !== '' ? $color : self::color(0));
+
+        $out = self::open($width, $height, $label);
+        for ($v = 0; $v <= $top; $v += $step) {
+            $y = 10 + $plotH - $plotH * $v / $top;
+            $out .= sprintf('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="%s"/>', $padL, $y, $width - 6, $y, $v === 0 ? '#adb5bd' : '#e9ecef')
+                . sprintf('<text x="%d" y="%.1f" text-anchor="end" font-size="10" fill="#6c757d">%s</text>', $padL - 5, $y + 3.5, self::num((float) $v));
+        }
+        foreach ($values as $i => $value) {
+            $v = max(0.0, (float) $value);
+            $h = $plotH * $v / $top;
+            $x = $padL + $slot * $i + ($slot - $barW) / 2;
+            $title = self::h(($titles[$i] ?? $labels[$i] ?? '') . ': ' . self::num($v));
+            $out .= sprintf('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="1.5" fill="%s"><title>%s</title></rect>',
+                $x, 10 + $plotH - $h, $barW, max($v > 0 ? 1.0 : 0.0, $h), $fill, $title);
+            if ($every > 0 && ($i % $every === 0 || ($i === $n - 1 && $i % $every >= $every / 2)) && isset($labels[$i])) {
+                $out .= sprintf('<text x="%.1f" y="%d" text-anchor="middle" font-size="10" fill="#6c757d">%s</text>', $x + $barW / 2, $height - 8, self::h($labels[$i]));
+            }
+        }
+
+        return $out . '</svg>';
+    }
+
     private static function open(int $w, int $h, string $label): string
     {
         return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $w . ' ' . $h . '" width="100%" style="max-width:' . $w . 'px" role="img" aria-label="'

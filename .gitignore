@@ -13,6 +13,9 @@ storage/research/*
 # ภาพลายเซ็นของผู้ใช้ (ใช้ประทับเอกสารเท่านั้น)
 storage/signatures/*
 !storage/signatures/.gitkeep
+# โลโก้ชั่วคราวที่ผู้ใช้อัปโหลดสำหรับ QR Code (หมดอายุ 24 ชม.)
+storage/qrcode/*
+!storage/qrcode/.gitkeep
 # ฟอนต์ภาษาไทยสำหรับประทับลายเซ็น (วางเองต่อเครื่อง ดู resources/fonts/README.md)
 resources/fonts/*.ttf
 public/uploads/*

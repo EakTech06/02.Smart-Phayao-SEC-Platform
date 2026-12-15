@@ -15,6 +15,8 @@ use Modules\CoreAdmin\Controllers\NotificationController;
 use Modules\CoreAdmin\Controllers\PdpaController;
 use Modules\CoreAdmin\Controllers\PersonnelController;
 use Modules\CoreAdmin\Controllers\ProfileController;
+use Modules\CoreAdmin\Controllers\QrCodeController;
+use Modules\CoreAdmin\Controllers\QrRedirectController;
 use Modules\CoreAdmin\Controllers\ReportController;
 use Modules\CoreAdmin\Controllers\RoleController;
 use Modules\CoreAdmin\Controllers\ServiceRoomController;
@@ -30,6 +32,9 @@ $userRead = 'perm:core.users.read_all,core.users.read_service_unit,core.users.re
 $userUpdate = 'perm:core.users.update_all,core.users.update_department';
 
 $router->get('/', [DashboardController::class, 'home']);
+
+// URL กลางของ Dynamic QR (สาธารณะ: ผู้สแกนไม่ต้องเข้าสู่ระบบ) บันทึกการสแกนแล้ว Redirect ไปปลายทาง
+$router->get('/q/{code:[a-z0-9]+}', [QrRedirectController::class, 'go']);
 
 $router->group(['middleware' => ['guest']], static function (Router $r): void {
     $r->get('/login', [AuthController::class, 'showLogin']);
@@ -143,6 +148,26 @@ $router->group(['middleware' => ['auth', 'password.fresh']], static function (Ro
     $r->get('/calendar/{id:\d+}/edit', [CalendarController::class, 'edit'], ['perm:core.calendar.read_all']);
     $r->put('/calendar/{id:\d+}', [CalendarController::class, 'update'], ['csrf', 'perm:core.calendar.read_all']);
     $r->delete('/calendar/{id:\d+}', [CalendarController::class, 'destroy'], ['csrf', 'perm:core.calendar.read_all']);
+
+    // QR Code (บริการกลาง): ระยะที่ 1 Static QR + ปรับแต่ง + ดาวน์โหลด · ระยะที่ 2 บันทึกประวัติ + จัดการ + สิทธิ์
+    // สิทธิ์รายการ (ของตนเอง / ทุกคน) ตรวจซ้ำใน QrCodeRecordService::findVisible / findManageable
+    $qrAny = 'perm:core.qrcode.create_own,core.qrcode.read_all,core.qrcode.manage_all';
+    $qrEdit = 'perm:core.qrcode.create_own,core.qrcode.manage_all';
+    $r->get('/qrcode', [QrCodeController::class, 'dashboard'], [$qrAny]);
+    $r->get('/qrcode/history', [QrCodeController::class, 'history'], [$qrAny]);
+    $r->get('/qrcode/analytics', [QrCodeController::class, 'analytics'], [$qrAny]);
+    $r->get('/qrcode/create', [QrCodeController::class, 'create'], ['perm:core.qrcode.create_own']);
+    $r->post('/qrcode', [QrCodeController::class, 'store'], ['csrf', 'perm:core.qrcode.create_own']);
+    $r->get('/qrcode/{id:\d+}', [QrCodeController::class, 'show'], [$qrAny]);
+    $r->get('/qrcode/{id:\d+}/edit', [QrCodeController::class, 'edit'], [$qrEdit]);
+    $r->put('/qrcode/{id:\d+}', [QrCodeController::class, 'update'], ['csrf', $qrEdit]);
+    $r->post('/qrcode/{id:\d+}/status', [QrCodeController::class, 'status'], ['csrf', $qrEdit]);
+    $r->delete('/qrcode/{id:\d+}', [QrCodeController::class, 'destroy'], ['csrf', $qrEdit]);
+    $r->post('/qrcode/{id:\d+}/download', [QrCodeController::class, 'downloadSaved'], ['csrf', $qrAny]);
+    $r->post('/qrcode/preview', [QrCodeController::class, 'preview'], ['csrf', $qrEdit]);
+    $r->post('/qrcode/download', [QrCodeController::class, 'download'], ['csrf', $qrEdit]);
+    $r->post('/qrcode/logo', [QrCodeController::class, 'uploadLogo'], ['csrf', $qrEdit]);
+    $r->delete('/qrcode/logo/{token:[0-9a-f]+}', [QrCodeController::class, 'deleteLogo'], ['csrf', $qrEdit]);
 
     // การแจ้งเตือน (ของตนเองเท่านั้น)
     $r->get('/notifications', [NotificationController::class, 'index']);

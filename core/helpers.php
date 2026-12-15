@@ -230,3 +230,13 @@ function time_ago(?string $datetime): string
 const THAI_MONTHS = [1 => 'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
     'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 const THAI_MONTHS_SHORT = [1 => 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+/**
+ * QR Code เป็น SVG สำหรับแสดงในหน้าเว็บ (บริการกลาง ใช้ได้ทุกโมดูล)
+ * $style: level (L/M/Q/H), foreground, background, dot_style, corner_style, corner_dot_style, margin — ดู Core\Qr\QrStyle
+ * ข้อมูลยาวเกินความจุจะ throw Core\Qr\QrException
+ */
+function qr_svg(string $data, array $style = [], int $px = 200, string $label = 'QR Code'): string
+{
+    return Core\Qr\QrRenderer::make($data, Core\Qr\QrStyle::fromArray($style))->svg($px, $label);
+}

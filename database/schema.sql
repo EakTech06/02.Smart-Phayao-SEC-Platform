@@ -973,4 +973,56 @@ CREATE TABLE IF NOT EXISTS telegram_outbox (
   CONSTRAINT fk_telegram_outbox_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+
+
+-- บริการกลาง: QR Code (ดู migrations/2026_12_16_qrcode_phase2.sql)
+CREATE TABLE IF NOT EXISTS qr_codes (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name VARCHAR(150) NOT NULL,
+  description VARCHAR(1000) NULL,
+  mode ENUM('static','dynamic') NOT NULL DEFAULT 'static',
+  short_code VARCHAR(16) NULL COMMENT 'รหัสใน URL กลาง (เฉพาะ dynamic)',
+  qr_type VARCHAR(20) NOT NULL,
+  qr_content TEXT NOT NULL COMMENT 'ข้อมูลใน QR (เข้ารหัส)',
+  form_data TEXT NOT NULL COMMENT 'ค่าที่กรอกในฟอร์ม JSON (เข้ารหัส) ใช้แก้ไข',
+  destination VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'สรุปปลายทาง ไม่มีข้อมูลลับ',
+  qr_format ENUM('png','svg','pdf') NOT NULL DEFAULT 'png' COMMENT 'รูปแบบไฟล์ที่ใช้ล่าสุด',
+  qr_color CHAR(7) NOT NULL DEFAULT '#000000',
+  background_color CHAR(7) NULL COMMENT 'NULL = โปร่งใส',
+  style JSON NOT NULL COMMENT 'รูปแบบจุด/มุม/ขอบ/ขนาดโลโก้',
+  logo_path VARCHAR(255) NULL COMMENT 'พาธใน storage/qrcode/saved/',
+  error_correction ENUM('L','M','Q','H') NOT NULL DEFAULT 'M',
+  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+  scan_count INT UNSIGNED NOT NULL DEFAULT 0,
+  last_scanned_at DATETIME NULL,
+  created_by INT UNSIGNED NULL,
+  updated_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_qr_codes_short_code (short_code),
+  KEY idx_qr_codes_mode (mode, status),
+  KEY idx_qr_codes_owner (created_by, status, id),
+  KEY idx_qr_codes_type (qr_type, status),
+  KEY idx_qr_codes_created (created_at),
+  CONSTRAINT fk_qr_codes_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_qr_codes_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- QR Code ระยะที่ 3: ประวัติการสแกน Dynamic QR (ไม่เก็บ IP จริง)
+CREATE TABLE IF NOT EXISTS qr_scan_logs (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  qr_code_id INT UNSIGNED NOT NULL,
+  scanned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  device ENUM('mobile','tablet','desktop','other') NOT NULL DEFAULT 'other',
+  os VARCHAR(20) NOT NULL DEFAULT '',
+  browser VARCHAR(20) NOT NULL DEFAULT '',
+  user_agent VARCHAR(255) NULL,
+  visitor_hash CHAR(16) NOT NULL COMMENT 'HMAC(IP+UA+วันที่) ไม่ใช่ IP',
+  PRIMARY KEY (id),
+  KEY idx_qr_scan_logs_qr (qr_code_id, scanned_at),
+  KEY idx_qr_scan_logs_time (scanned_at),
+  CONSTRAINT fk_qr_scan_logs_qr FOREIGN KEY (qr_code_id) REFERENCES qr_codes (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

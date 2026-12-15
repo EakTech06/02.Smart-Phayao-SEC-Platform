@@ -433,3 +433,27 @@ WHERE r.code IN ('department_head', 'service_unit_head');
 INSERT IGNORE INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
 WHERE r.code = 'super_admin';
+
+-- บริการกลาง: QR Code ระยะที่ 1 (ดู migrations/2026_12_15_qrcode_phase1.sql)
+INSERT INTO permissions (code, module, resource, action, scope, description) VALUES
+('core.qrcode.create_own', 'core', 'qrcode', 'create', 'own', 'สร้าง ปรับแต่ง และดาวน์โหลด QR Code (บริการกลาง)')
+ON DUPLICATE KEY UPDATE description = VALUES(description);
+
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'core.qrcode.create_own'
+WHERE r.code IN ('super_admin', 'admin', 'director', 'deputy_director', 'department_head', 'service_unit_head', 'teacher', 'staff');
+
+-- บริการกลาง: QR Code ระยะที่ 2 (ดู migrations/2026_12_16_qrcode_phase2.sql)
+INSERT INTO permissions (code, module, resource, action, scope, description) VALUES
+('core.qrcode.read_all',   'core', 'qrcode', 'read',   'all', 'ดูและดาวน์โหลด QR Code ที่บันทึกไว้ของทุกคน'),
+('core.qrcode.manage_all', 'core', 'qrcode', 'manage', 'all', 'แก้ไข เปลี่ยนสถานะ และลบ QR Code ของทุกคน')
+ON DUPLICATE KEY UPDATE description = VALUES(description);
+UPDATE permissions SET description = 'สร้าง บันทึก และจัดการ QR Code ของตนเอง (บริการกลาง)' WHERE code = 'core.qrcode.create_own';
+
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN ('core.qrcode.read_all', 'core.qrcode.manage_all')
+WHERE r.code IN ('super_admin', 'admin');
+
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'core.qrcode.read_all'
+WHERE r.code IN ('director', 'deputy_director');

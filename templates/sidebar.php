@@ -34,6 +34,7 @@ $groups = [
     ]],
     'shared' => ['label' => 'บริการกลาง', 'icon' => 'grid', 'items' => [
         ['url' => '/calendar', 'icon' => 'calendar3', 'label' => 'ปฏิทินกลาง', 'show' => can('core.calendar.read_all')],
+        ['url' => '/qrcode', 'icon' => 'qr-code', 'label' => 'QR Code', 'show' => Rbac::canAny(['core.qrcode.create_own', 'core.qrcode.read_all', 'core.qrcode.manage_all'])],
         ['url' => '/files', 'icon' => 'folder2-open', 'label' => 'ไฟล์/เอกสาร', 'show' => can('core.files.read_own')],
         ['url' => '/pdpa', 'icon' => 'shield-lock', 'label' => 'คำขอใช้สิทธิ์ PDPA', 'show' => can('core.pdpa.request_own')],
     ]],
