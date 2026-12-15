@@ -36,6 +36,7 @@ return [
         'driver' => 'log',      // production: 'api'
         'bot_token' => '',      // 123456789:AA...
         'bot_username' => '',   // ชื่อ Bot ไม่ต้องมี @
+        'webhook_secret' => '', // คีย์ลับ Webhook (ว่าง = สร้างจาก app.key)
     ],
     // 'app' => ['url' => 'https://smart.example.go.th'], // URL เต็ม ใช้สร้างลิงก์ในอีเมล
 ];
