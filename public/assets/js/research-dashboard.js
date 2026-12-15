@@ -138,7 +138,11 @@
     if (!config.endpoint || document.hidden) return;
     try {
       const res = await fetch(config.endpoint, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-      if (!res.ok) return;
+      if (!res.ok) {
+        // เซสชันหมดอายุระหว่างเปิดแดชบอร์ดค้างไว้: แจ้งครั้งเดียว (403 ไม่แจ้งซ้ำทุกรอบ)
+        if ((res.status === 401 || res.status === 419) && window.NotificationService) window.NotificationService.httpStatus(res.status);
+        return;
+      }
       const body = await res.json();
       if (!body || !body.data) return;
       current = body.data;

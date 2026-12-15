@@ -7,8 +7,8 @@ namespace Modules\CoreAdmin\Controllers;
 use Core\Controller;
 use Core\Auth;
 use Core\Database;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 
 final class SessionController extends Controller
 {
@@ -32,7 +32,7 @@ final class SessionController extends Controller
     {
         $this->authorize('core.sessions.manage_all');
         Database::instance()->delete('sessions', ['id' => $id]);
-        Session::flash('success', 'ยุติเซสชันเรียบร้อยแล้ว');
+        Flash::success('ยุติเซสชันเรียบร้อยแล้ว');
         return $this->redirect('/sessions');
     }
 }

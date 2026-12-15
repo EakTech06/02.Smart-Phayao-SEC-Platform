@@ -36,13 +36,7 @@
   const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
   const round = (v) => Math.round(v * 100000) / 100000;
 
-  const notify = (message) => {
-    if (window.Swal) {
-      Swal.fire({ icon: 'warning', title: message });
-    } else {
-      window.alert(message);
-    }
-  };
+  const notify = (message) => NotificationService.warning(message);
 
   /** ส่งตำแหน่งของลำดับที่แก้ได้ไปกับฟอร์ม + อัปเดตเลขหน้าในรายการด้านข้าง */
   const sync = () => {
@@ -263,6 +257,9 @@
         body.append('boxes', boxInputs[0] ? boxInputs[0].value : '{}');
         const res = await fetch(previewBtn.dataset.url, { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/pdf' } });
         const type = res.headers.get('Content-Type') || '';
+        if (!res.ok && NotificationService.httpStatus(res.status)) {
+          return;
+        }
         if (!res.ok || !type.includes('application/pdf')) {
           let message = 'สร้างตัวอย่างไม่สำเร็จ';
           try {
@@ -278,7 +275,8 @@
         previewExit.classList.remove('d-none');
         await render();
       } catch (e) {
-        notify('สร้างตัวอย่างไม่สำเร็จ: ' + e.message);
+        console.error(e); // รายละเอียดทางเทคนิคเก็บใน Console ไม่แสดงต่อผู้ใช้
+        NotificationService.error('ไม่สามารถสร้างตัวอย่างเอกสารได้ กรุณาลองใหม่อีกครั้ง', 'สร้างตัวอย่างไม่สำเร็จ');
       } finally {
         previewBtn.disabled = false;
         previewBtn.innerHTML = original;

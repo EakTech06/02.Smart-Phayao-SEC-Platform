@@ -26,7 +26,7 @@ $gradeCell = static fn (array $room): string => $room['grade_level'] !== null &&
     ? e($room['grade_level']) : '<span class="text-muted">-</span>';
 $deleteForm = static function (array $room): string {
     return '<form method="post" action="' . e(url('/service-rooms/' . (int) $room['id'])) . '" class="d-inline"'
-        . ' data-confirm="ลบห้องบริการ ' . e($room['room_code'] . ' ' . $room['name_th']) . ' (ปีการศึกษา ' . (int) $room['year_be'] . ')?">'
+        . ' data-confirm-variant="delete" data-confirm="ลบห้องบริการ ' . e($room['room_code'] . ' ' . $room['name_th']) . ' (ปีการศึกษา ' . (int) $room['year_be'] . ')?">'
         . csrf_field() . '<input type="hidden" name="_method" value="DELETE">'
         . '<button type="submit" class="btn btn-sm btn-outline-danger" title="ลบ"><i class="bi bi-trash"></i></button></form>';
 };

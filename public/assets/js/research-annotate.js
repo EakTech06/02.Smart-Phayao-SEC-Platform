@@ -230,25 +230,17 @@
   };
 
   const askText = async (initial = '') => {
-    if (window.Swal) {
-      const r = await Swal.fire({
-        title: initial ? 'แก้ไขข้อความ' : 'เพิ่มข้อความข้อเสนอแนะ',
-        input: 'textarea',
-        inputValue: initial,
-        inputAttributes: { maxlength: '1000', 'aria-label': 'ข้อความ' },
-        showCancelButton: true,
-        showDenyButton: Boolean(initial),
-        denyButtonText: 'ลบข้อความนี้',
-        confirmButtonText: 'ตกลง',
-        cancelButtonText: 'ยกเลิก',
-      });
-      if (r.isDenied) {
-        return '';
-      }
-      return r.isConfirmed ? String(r.value || '').trim() : null;
+    const r = await NotificationService.prompt({
+      title: initial ? 'แก้ไขข้อความ' : 'เพิ่มข้อความข้อเสนอแนะ',
+      value: initial,
+      maxlength: 1000,
+      label: 'ข้อความ',
+      deleteText: initial ? 'ลบข้อความนี้' : '',
+    });
+    if (r === null) {
+      return null;
     }
-    const v = window.prompt('ข้อความข้อเสนอแนะ', initial);
-    return v === null ? null : v.trim();
+    return r.deleted ? '' : r.value;
   };
 
   let drawing = null;
@@ -368,9 +360,10 @@
     if (items().length === 0) {
       return;
     }
-    const ok = window.Swal
-      ? (await Swal.fire({ icon: 'warning', title: `ล้างข้อเสนอแนะทั้งหมดในหน้า ${page}?`, showCancelButton: true, confirmButtonText: 'ล้างหน้านี้', cancelButtonText: 'ยกเลิก' })).isConfirmed
-      : window.confirm(`ล้างข้อเสนอแนะทั้งหมดในหน้า ${page}?`);
+    const ok = await ConfirmService.delete({
+      title: `ล้างข้อเสนอแนะทั้งหมดในหน้า ${page}?`, text: 'ข้อเสนอแนะในหน้านี้จะถูกลบ (มีผลเมื่อกดบันทึก)',
+      confirmText: 'ล้างหน้านี้',
+    });
     if (ok) {
       pages[String(page)] = [];
       redraw();
@@ -472,11 +465,8 @@
       saving = false;
       saveBtn.disabled = false;
       saveBtn.innerHTML = label;
-      if (window.Swal) {
-        Swal.fire({ icon: 'error', title: 'บันทึกไม่สำเร็จ', text: String(e && e.message ? e.message : e) });
-      } else {
-        window.alert('บันทึกไม่สำเร็จ');
-      }
+      console.error(e); // รายละเอียดทางเทคนิคเก็บใน Console ไม่แสดงต่อผู้ใช้
+      NotificationService.error('ไม่สามารถบันทึกข้อเสนอแนะได้ กรุณาลองใหม่อีกครั้ง', 'บันทึกไม่สำเร็จ');
     }
   });
 

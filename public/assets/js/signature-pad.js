@@ -71,11 +71,7 @@
   form.addEventListener('submit', (event) => {
     if (!dirty) {
       event.preventDefault();
-      if (window.Swal) {
-        Swal.fire({ icon: 'info', title: 'กรุณาวาดลายเซ็นก่อนบันทึก' });
-      } else {
-        window.alert('กรุณาวาดลายเซ็นก่อนบันทึก');
-      }
+      NotificationService.warning('กรุณาวาดลายเซ็นในกรอบก่อนกดบันทึก', 'ยังไม่มีลายเซ็น');
       return;
     }
     value.value = canvas.toDataURL('image/png');

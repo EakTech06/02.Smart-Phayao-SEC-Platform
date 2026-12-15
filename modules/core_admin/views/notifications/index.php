@@ -24,7 +24,7 @@ use Modules\CoreAdmin\Services\NotificationService;
       </form>
     <?php endif; ?>
     <?php if ($readCount > 0): ?>
-      <form method="post" action="<?= e(url('/notifications/delete-read')) ?>" data-confirm="ลบการแจ้งเตือนที่อ่านแล้วทั้งหมด <?= (int) $readCount ?> รายการ ใช่หรือไม่?">
+      <form method="post" action="<?= e(url('/notifications/delete-read')) ?>" data-confirm-variant="delete" data-confirm="ลบการแจ้งเตือนที่อ่านแล้วทั้งหมด <?= (int) $readCount ?> รายการ ใช่หรือไม่?">
         <?= csrf_field() ?>
         <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash3 me-1"></i>ลบที่อ่านแล้วทั้งหมด</button>
       </form>
@@ -58,7 +58,7 @@ use Modules\CoreAdmin\Services\NotificationService;
         </button>
       </form>
       <?php if ($n['read_at'] !== null): ?>
-        <form method="post" action="<?= e(url('/notifications/' . (int) $n['id'])) ?>" class="d-flex align-items-center pe-2" data-confirm="ลบการแจ้งเตือนนี้ใช่หรือไม่?">
+        <form method="post" action="<?= e(url('/notifications/' . (int) $n['id'])) ?>" class="d-flex align-items-center pe-2" data-confirm-variant="delete" data-confirm="ลบการแจ้งเตือนนี้ใช่หรือไม่?">
           <?= csrf_field() ?>
           <input type="hidden" name="_method" value="DELETE">
           <input type="hidden" name="page" value="<?= (int) $page ?>">

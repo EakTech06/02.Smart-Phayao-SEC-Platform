@@ -6,8 +6,8 @@ namespace Modules\CoreAdmin\Controllers;
 
 use Core\Controller;
 use Core\Exceptions\HttpException;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Modules\CoreAdmin\Services\AffiliationService;
 
 /** ข้อมูลพื้นฐาน > ข้อมูลฝ่าย: สังกัดหลัก / สังกัดรอง / สังกัดย่อย ของบุคลากร (หน้ารายการอยู่ที่ DepartmentController::index) */
@@ -32,7 +32,7 @@ final class AffiliationController extends Controller
         }
         $data = $this->validate(AffiliationService::rules(), AffiliationService::LABELS);
         AffiliationService::create($level, $data);
-        Session::flash('success', 'เพิ่ม' . AffiliationService::LEVELS[$level] . ' ' . trim((string) $data['name_th']) . ' เรียบร้อยแล้ว');
+        Flash::success('เพิ่ม' . AffiliationService::LEVELS[$level] . ' ' . trim((string) $data['name_th']) . ' เรียบร้อยแล้ว');
 
         return $this->redirect('/departments?tab=' . $level);
     }
@@ -49,7 +49,7 @@ final class AffiliationController extends Controller
         $row = $this->find($id);
         $data = $this->validate(AffiliationService::rules(), AffiliationService::LABELS);
         AffiliationService::update($row, $data);
-        Session::flash('success', 'บันทึก' . AffiliationService::LEVELS[$row['level']] . ' ' . trim((string) $data['name_th']) . ' เรียบร้อยแล้ว');
+        Flash::success('บันทึก' . AffiliationService::LEVELS[$row['level']] . ' ' . trim((string) $data['name_th']) . ' เรียบร้อยแล้ว');
 
         return $this->redirect('/departments?tab=' . $row['level']);
     }
@@ -59,7 +59,7 @@ final class AffiliationController extends Controller
         $row = $this->find($id);
         $active = $this->request->input('is_active') === '1';
         AffiliationService::setActive($row, $active);
-        Session::flash('success', ($active ? 'เปิด' : 'ปิด') . 'การใช้งาน ' . $row['name_th'] . ' แล้ว');
+        Flash::success(($active ? 'เปิด' : 'ปิด') . 'การใช้งาน ' . $row['name_th'] . ' แล้ว');
 
         return $this->redirect('/departments?tab=' . $row['level']);
     }

@@ -6,8 +6,8 @@ namespace Modules\CoreAdmin\Controllers;
 
 use Core\Controller;
 use Core\Database;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Core\Audit;
 
 final class SettingController extends Controller
@@ -51,7 +51,7 @@ final class SettingController extends Controller
         }
 
         Audit::log('settings.updated', 'core', 'settings', null, null, $inputs);
-        Session::flash('success', 'บันทึกการตั้งค่าเรียบร้อยแล้ว');
+        Flash::success('บันทึกการตั้งค่าเรียบร้อยแล้ว');
         return $this->redirect('/settings');
     }
 
@@ -141,7 +141,7 @@ final class SettingController extends Controller
         $this->authorize('core.settings.manage');
         try {
             $info = \Core\GoogleWorkspace::call('ping');
-            Session::flash('success', sprintf(
+            Flash::success(sprintf(
                 'เชื่อมต่อ Google Workspace สำเร็จ — บัญชี: %s · โฟลเดอร์ Shared Drive: %s · ปฏิทิน: %s · โควตาอีเมลวันนี้: %s',
                 (string) ($info['account'] ?? '-'),
                 (string) ($info['folder'] ?? '-'),
@@ -149,7 +149,7 @@ final class SettingController extends Controller
                 (string) ($info['mailQuota'] ?? '-')
             ));
         } catch (\Core\GoogleWorkspaceException $e) {
-            Session::flash('error', 'เชื่อมต่อไม่สำเร็จ: ' . $e->getMessage());
+            Flash::error('เชื่อมต่อไม่สำเร็จ: ' . $e->getMessage());
         }
 
         return $this->redirect('/settings');

@@ -58,7 +58,7 @@ $orphanErrors = $canHandle ? [] : array_merge(...array_values(errors() ?: [[]]))
     </dl>
 
     <?php if ($isOwner && $req['status'] === 'pending'): ?>
-      <form method="post" action="<?= e(url('/pdpa/' . (int) $req['id'] . '/cancel')) ?>" class="mt-3" data-confirm="ยกเลิกคำขอ <?= e($req['request_no']) ?>?">
+      <form method="post" action="<?= e(url('/pdpa/' . (int) $req['id'] . '/cancel')) ?>" class="mt-3" data-confirm-variant="warning" data-confirm="ยกเลิกคำขอ <?= e($req['request_no']) ?>?">
         <?= csrf_field() ?>
         <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-circle me-1"></i>ยกเลิกคำขอ</button>
       </form>

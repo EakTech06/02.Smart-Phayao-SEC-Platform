@@ -69,7 +69,7 @@ $canManage = can(ResearchLookup::PERM_MANAGE);
 <?php endforeach; ?>
 
 <?php if ($canManage && $revokable): ?>
-  <form method="post" action="<?= e(url($signBase . '/revoke')) ?>" class="card card-body shadow-sm mb-3 border-danger" data-confirm="ยืนยันยกเลิกการอนุมัติ? ลายเซ็นทั้งหมดและเลขที่เอกสารของฉบับนี้จะถูกยกเลิก">
+  <form method="post" action="<?= e(url($signBase . '/revoke')) ?>" class="card card-body shadow-sm mb-3 border-danger" data-confirm-variant="warning" data-confirm="ยืนยันยกเลิกการอนุมัติ? ลายเซ็นทั้งหมดและเลขที่เอกสารของฉบับนี้จะถูกยกเลิก">
     <?= csrf_field() ?>
     <div class="fw-semibold text-danger mb-2"><i class="bi bi-x-octagon me-1"></i>ผู้ดูแล: ยกเลิกการอนุมัติ</div>
     <label class="form-label small" for="revoke-reason">เหตุผล (บันทึกในประวัติ)</label>

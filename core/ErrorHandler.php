@@ -98,7 +98,8 @@ final class ErrorHandler
         }
 
         if ($status === 419 && !$json) {
-            Session::flash('error', $e->getMessage());
+            // CSRF Token หมดอายุ/ไม่ถูกต้อง: แจ้งผ่าน SweetAlert2 แล้วกลับหน้าเดิม
+            Flash::warning($e->getMessage(), 'หน้าเว็บหมดอายุ');
 
             return Response::back($request);
         }

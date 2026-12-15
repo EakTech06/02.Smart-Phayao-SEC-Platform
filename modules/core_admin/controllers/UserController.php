@@ -7,6 +7,7 @@ namespace Modules\CoreAdmin\Controllers;
 use Core\Controller;
 use Core\Exceptions\HttpException;
 use Core\Exceptions\ValidationException;
+use Core\Flash;
 use Core\Rbac;
 use Core\Response;
 use Core\Session;
@@ -86,7 +87,7 @@ final class UserController extends Controller
             }
             $username = $this->request->input('username');
             [$id, $temp] = UserService::createForEmployee($employee, is_string($username) ? $username : null, $this->roleInput());
-            Session::flash('success', 'สร้างบัญชีผู้ใช้จากข้อมูลบุคลากรเรียบร้อยแล้ว');
+            Flash::success('สร้างบัญชีผู้ใช้จากข้อมูลบุคลากรเรียบร้อยแล้ว');
             Session::flash('temp_password', $temp);
 
             return $this->redirect('/users/' . $id);
@@ -101,7 +102,7 @@ final class UserController extends Controller
         $this->assertDepartmentAllowed((int) $data['department_id']);
 
         [$id, $temp] = UserService::create($data, $this->roleInput());
-        Session::flash('success', 'สร้างบัญชีผู้ใช้เรียบร้อยแล้ว');
+        Flash::success('สร้างบัญชีผู้ใช้เรียบร้อยแล้ว');
         Session::flash('temp_password', $temp);
 
         return $this->redirect('/users/' . $id);
@@ -135,7 +136,7 @@ final class UserController extends Controller
         }
 
         UserService::update($target, $data, $this->roleInput(), (string) $data['status']);
-        Session::flash('success', 'บันทึกการแก้ไขเรียบร้อยแล้ว');
+        Flash::success('บันทึกการแก้ไขเรียบร้อยแล้ว');
 
         return $this->redirect('/users/' . (int) $target['id']);
     }
@@ -145,7 +146,7 @@ final class UserController extends Controller
         $target = $this->findManageable($id);
         $status = $target['status'] === 'active' ? 'inactive' : 'active';
         UserService::setStatus($target, $status);
-        Session::flash('success', $status === 'active' ? 'เปิดใช้งานบัญชีแล้ว' : 'ระงับบัญชีและบังคับออกจากระบบแล้ว');
+        Flash::success($status === 'active' ? 'เปิดใช้งานบัญชีแล้ว' : 'ระงับบัญชีและบังคับออกจากระบบแล้ว');
 
         return $this->redirect('/users/' . (int) $target['id']);
     }
@@ -154,7 +155,7 @@ final class UserController extends Controller
     {
         $target = $this->findManageable($id);
         $temp = UserService::resetPassword($target);
-        Session::flash('success', 'รีเซ็ตรหัสผ่านและปลดล็อกบัญชีเรียบร้อยแล้ว');
+        Flash::success('รีเซ็ตรหัสผ่านและปลดล็อกบัญชีเรียบร้อยแล้ว');
         Session::flash('temp_password', $temp);
 
         return $this->redirect('/users/' . (int) $target['id']);
@@ -164,7 +165,7 @@ final class UserController extends Controller
     {
         $target = $this->findManageable($id);
         UserService::delete($target);
-        Session::flash('success', 'ลบบัญชีผู้ใช้ ' . $target['username'] . ' เรียบร้อยแล้ว');
+        Flash::success('ลบบัญชีผู้ใช้ ' . $target['username'] . ' เรียบร้อยแล้ว');
 
         return $this->redirect('/users');
     }

@@ -277,7 +277,26 @@ a { transition: color var(--dur-fast) var(--ease-out); }
 .swal2-popup { background: var(--glass-bg-strong) !important; color: var(--bs-body-color) !important; border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg) !important; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
 .swal2-title { color: var(--bs-emphasis-color) !important; font-family: var(--font-display); }
-.swal2-confirm { background: var(--btn-gradient) !important; color: var(--accent-on) !important; }
+.swal2-confirm:not(.btn-danger) { background: var(--btn-gradient) !important; color: var(--accent-on) !important; border: 0; }
+/* ระบบแจ้งเตือนกลาง (NotificationService.js) — อยู่เหนือ Modal (1055), Toast (1090), Top Bar/Sidebar */
+.swal2-container { z-index: 2000 !important; }
+.swal2-html-container { color: var(--bs-body-color) !important; }
+.sps-swal-popup { width: min(32rem, calc(100vw - 2rem)) !important; padding-bottom: 1.25rem; }
+.sps-swal-popup .swal2-title { font-size: 1.35rem; line-height: 1.4; }
+.sps-swal-popup .swal2-html-container { font-size: 1rem; line-height: 1.6; }
+.sps-swal-popup .swal2-actions .btn { min-width: 7rem; }
+/* ปุ่มยกเลิกในโหมดมืด: สีเทาเดิมคอนทราสต์ไม่ถึง WCAG AA (4.5:1) */
+[data-bs-theme="dark"] .sps-swal-popup .btn-outline-secondary {
+  --bs-btn-color: var(--bs-body-color); --bs-btn-border-color: var(--bs-border-color);
+  --bs-btn-hover-color: var(--bs-emphasis-color); --bs-btn-hover-bg: rgba(255, 255, 255, .08); --bs-btn-hover-border-color: var(--bs-secondary-color); }
+.swal2-timer-progress-bar { background: rgba(var(--bs-primary-rgb), .55) !important; }
+.swal2-input, .swal2-textarea, .swal2-select { background: var(--bs-body-bg) !important; color: var(--bs-body-color) !important;
+  border-color: var(--bs-border-color) !important; }
+.swal2-close:focus-visible { box-shadow: 0 0 0 .22rem rgba(var(--bs-primary-rgb), .35) !important; }
+@media (max-width: 575.98px) {
+  .sps-swal-popup .swal2-actions { width: 100%; flex-direction: column-reverse; }
+  .sps-swal-popup .swal2-actions .btn { width: 100%; }
+}
 
 /* ---------------------------------------------------------------- โครงหน้า (App Shell) */
 .app-shell { min-height: 100vh; }

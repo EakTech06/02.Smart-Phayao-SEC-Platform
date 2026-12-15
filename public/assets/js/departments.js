@@ -15,16 +15,10 @@
       const text = kind + 'ที่ปิดจะไม่แสดงในตัวเลือกของฟอร์มต่าง ๆ'
         + (n > 0 ? ` (บุคลากรที่สังกัดอยู่ ${n} คน ยังคงสังกัดเดิม)` : '');
       const revert = () => { box.checked = true; };
-      if (window.Swal) {
-        Swal.fire({
-          title: 'ปิดการใช้งาน ' + form.dataset.name + '?', text, icon: 'question', showCancelButton: true,
-          confirmButtonText: 'ปิดการใช้งาน', cancelButtonText: 'ยกเลิก',
-        }).then((r) => (r.isConfirmed ? form.submit() : revert()));
-      } else if (window.confirm('ปิดการใช้งาน ' + form.dataset.name + '?\n' + text)) {
-        form.submit();
-      } else {
-        revert();
-      }
+      ConfirmService.confirm({
+        title: 'ปิดการใช้งาน ' + form.dataset.name + '?', text, icon: 'warning',
+        confirmText: 'ปิดการใช้งาน', cancelText: 'ยกเลิก',
+      }).then((ok) => (ok ? form.submit() : revert()));
     });
   });
 })();

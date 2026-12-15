@@ -6,8 +6,8 @@ namespace Modules\CoreAdmin\Controllers;
 
 use Core\Controller;
 use Core\Exceptions\HttpException;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Modules\CoreAdmin\Models\UserModel;
 use Modules\CoreAdmin\Services\UserPermissionService;
 use Modules\CoreAdmin\Services\RolePermissionService;
@@ -47,7 +47,7 @@ final class UserPermissionController extends Controller
             (string) ($data['reason'] ?? '')
         );
 
-        Session::flash('success', 'บันทึกสิทธิ์รายบุคคลเรียบร้อยแล้ว');
+        Flash::success('บันทึกสิทธิ์รายบุคคลเรียบร้อยแล้ว');
         return $this->redirect('/users/' . (int) $user['id'] . '/permissions');
     }
 /*
@@ -57,7 +57,7 @@ final class UserPermissionController extends Controller
         $user = UserModel::findVisible((int) $id) ?? throw new HttpException(404);
 
         UserPermissionService::removeOverride((int) $user['id'], (int) $permId);
-        Session::flash('success', 'ลบสิทธิ์เฉพาะตัวเรียบร้อยแล้ว');
+        Flash::success('ลบสิทธิ์เฉพาะตัวเรียบร้อยแล้ว');
         return $this->redirect('/users/' . (int) $user['id'] . '/permissions');
     }
         */
@@ -69,7 +69,7 @@ final class UserPermissionController extends Controller
         $permId = (int) $this->request->input('permission_id', 0);
         if ($permId > 0) {
             UserPermissionService::removeOverride((int) $user['id'], $permId);
-            Session::flash('success', 'ลบสิทธิ์เฉพาะตัวเรียบร้อยแล้ว');
+            Flash::success('ลบสิทธิ์เฉพาะตัวเรียบร้อยแล้ว');
         }
 
         return $this->redirect('/users/' . (int) $user['id'] . '/permissions');

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Academic\Controllers;
 
 use Core\Controller;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Modules\Academic\Services\StudentImportService;
 use Modules\Academic\Services\StudentService;
 
@@ -39,12 +39,12 @@ final class StudentImportController extends Controller
     {
         if ($this->request->input('cancel') === '1') {
             StudentImportService::discard();
-            Session::flash('info', 'ยกเลิกการนำเข้าแล้ว');
+            Flash::info('ยกเลิกการนำเข้าแล้ว');
 
             return $this->redirect('/academic/students/import');
         }
         $result = StudentImportService::commit();
-        Session::flash('success', "นำเข้าเรียบร้อย: เพิ่มนักเรียนใหม่ {$result['created']} คน, แก้ไข {$result['updated']} คน");
+        Flash::success("นำเข้าเรียบร้อย: เพิ่มนักเรียนใหม่ {$result['created']} คน, แก้ไข {$result['updated']} คน");
 
         return $this->redirect('/academic/students/completeness?all=1');
     }

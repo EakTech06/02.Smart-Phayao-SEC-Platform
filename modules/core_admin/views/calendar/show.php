@@ -22,7 +22,7 @@ $visIcon = ['public' => 'globe', 'department' => 'people', 'private' => 'lock'][
         </a>
         <?php if ($canEdit): ?>
           <a href="<?= e(url('/calendar/' . (int) $event['id'] . '/edit')) ?>" class="btn btn-sm btn-primary"><i class="bi bi-pencil me-1"></i>แก้ไข</a>
-          <form method="post" action="<?= e(url('/calendar/' . (int) $event['id'])) ?>" data-confirm="ลบกิจกรรม <?= e($event['title']) ?>?">
+          <form method="post" action="<?= e(url('/calendar/' . (int) $event['id'])) ?>" data-confirm-variant="delete" data-confirm="ลบกิจกรรม <?= e($event['title']) ?>?">
             <?= csrf_field() ?>
             <input type="hidden" name="_method" value="DELETE">
             <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>ลบ</button>

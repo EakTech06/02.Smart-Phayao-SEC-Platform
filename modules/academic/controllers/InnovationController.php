@@ -7,8 +7,8 @@ namespace Modules\Academic\Controllers;
 use Core\Audit;
 use Core\Controller;
 use Core\Exceptions\ValidationException;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Core\Validator;
 use Modules\Academic\Services\InnovationLookup;
 use Modules\Academic\Services\InnovationService;
@@ -56,11 +56,11 @@ final class InnovationController extends Controller
         $submit = $this->request->input('action') === 'submit';
         $id = InnovationService::create($data, $file);
         if ($submit) {
-            Session::flash('success', 'บันทึกร่างแล้ว กำหนดตำแหน่งลายเซ็นทั้ง 4 ลำดับ แล้วลงนามลำดับที่ 1 เพื่อส่ง');
+            Flash::success('บันทึกร่างแล้ว กำหนดตำแหน่งลายเซ็นทั้ง 4 ลำดับ แล้วลงนามลำดับที่ 1 เพื่อส่ง');
 
             return $this->redirect(InnovationService::link($id) . '/sign');
         }
-        Session::flash('success', 'บันทึกร่างสื่อนวัตกรรมเรียบร้อยแล้ว');
+        Flash::success('บันทึกร่างสื่อนวัตกรรมเรียบร้อยแล้ว');
 
         return $this->redirect(InnovationService::link($id));
     }
@@ -95,7 +95,7 @@ final class InnovationController extends Controller
             return $this->renderReport($media);
         }
         if (!in_array($media['status'], ['draft', 'manual_revision'], true)) {
-            Session::flash('error', 'แก้ไขได้เฉพาะร่าง หรือฉบับที่ถูกส่งกลับแก้ไข');
+            Flash::error('แก้ไขได้เฉพาะร่าง หรือฉบับที่ถูกส่งกลับแก้ไข');
 
             return $this->redirect(InnovationService::link((int) $media['id']));
         }
@@ -108,10 +108,10 @@ final class InnovationController extends Controller
         $media = InnovationService::findOwned((int) $id);
         if (in_array($media['status'], ['report_draft', 'report_revision'], true)) {
             InnovationService::updateReport($media, $this->reportData($media));
-            Session::flash('success', 'บันทึกข้อมูลการใช้สื่อเรียบร้อยแล้ว');
+            Flash::success('บันทึกข้อมูลการใช้สื่อเรียบร้อยแล้ว');
         } else {
             InnovationService::updateManual($media, $this->manualData($media));
-            Session::flash('success', 'บันทึกข้อมูลสื่อนวัตกรรมเรียบร้อยแล้ว');
+            Flash::success('บันทึกข้อมูลสื่อนวัตกรรมเรียบร้อยแล้ว');
         }
 
         return $this->redirect(InnovationService::link((int) $media['id']));
@@ -122,7 +122,7 @@ final class InnovationController extends Controller
     {
         $media = InnovationService::findOwned((int) $id);
         if ($media['status'] !== 'in_use') {
-            Session::flash('error', 'ส่งรายงานได้เมื่อคู่มือได้รับอนุมัติแล้ว (สถานะอยู่ระหว่างใช้สื่อ) เท่านั้น');
+            Flash::error('ส่งรายงานได้เมื่อคู่มือได้รับอนุมัติแล้ว (สถานะอยู่ระหว่างใช้สื่อ) เท่านั้น');
 
             return $this->redirect(InnovationService::link((int) $media['id']));
         }
@@ -136,7 +136,7 @@ final class InnovationController extends Controller
         $data = $this->reportData($media);
         $file = $this->uploadedFile() ?? throw new ValidationException(['file' => ['กรุณาแนบรายงานการใช้สื่อนวัตกรรม (PDF)']]);
         InnovationService::saveReport($media, $data, $file);
-        Session::flash('success', 'บันทึกรายงานการใช้สื่อแล้ว กำหนดตำแหน่งลายเซ็นทั้ง 4 ลำดับ แล้วลงนามลำดับที่ 1 เพื่อส่ง');
+        Flash::success('บันทึกรายงานการใช้สื่อแล้ว กำหนดตำแหน่งลายเซ็นทั้ง 4 ลำดับ แล้วลงนามลำดับที่ 1 เพื่อส่ง');
 
         return $this->redirect(InnovationService::link((int) $media['id']) . '/sign');
     }
@@ -148,11 +148,11 @@ final class InnovationController extends Controller
         $note = mb_substr(trim((string) $this->request->input('note', '')), 0, 500);
         $no = InnovationService::addVersion($media, $file, $note !== '' ? $note : null);
         if ($this->request->input('submit') === '1') {
-            Session::flash('success', "อัปโหลดไฟล์เวอร์ชันที่ {$no} แล้ว ตรวจตำแหน่งลายเซ็น แล้วลงนามลำดับที่ 1 เพื่อส่ง");
+            Flash::success("อัปโหลดไฟล์เวอร์ชันที่ {$no} แล้ว ตรวจตำแหน่งลายเซ็น แล้วลงนามลำดับที่ 1 เพื่อส่ง");
 
             return $this->redirect(InnovationService::link((int) $media['id']) . '/sign');
         }
-        Session::flash('success', "อัปโหลดไฟล์เวอร์ชันที่ {$no} เรียบร้อยแล้ว");
+        Flash::success("อัปโหลดไฟล์เวอร์ชันที่ {$no} เรียบร้อยแล้ว");
 
         return $this->redirect(InnovationService::link((int) $media['id']));
     }
@@ -163,7 +163,7 @@ final class InnovationController extends Controller
         $action = (string) $this->request->input('action', '');
         $note = mb_substr(trim((string) $this->request->input('note', '')), 0, 1000);
         $to = InnovationService::review($media, $action, $note !== '' ? $note : null);
-        Session::flash('success', 'เปลี่ยนสถานะเป็น "' . InnovationLookup::statusLabel($to) . '" แล้ว และแจ้งครูเจ้าของงานแล้ว');
+        Flash::success('เปลี่ยนสถานะเป็น "' . InnovationLookup::statusLabel($to) . '" แล้ว และแจ้งครูเจ้าของงานแล้ว');
 
         return $this->redirect(InnovationService::link((int) $media['id']));
     }
@@ -173,7 +173,7 @@ final class InnovationController extends Controller
         $media = InnovationService::findOwned((int) $id);
         $note = mb_substr(trim((string) $this->request->input('note', '')), 0, 1000);
         InnovationService::cancelByOwner($media, $note !== '' ? $note : null);
-        Session::flash('success', 'ยกเลิกสื่อนวัตกรรมแล้ว');
+        Flash::success('ยกเลิกสื่อนวัตกรรมแล้ว');
 
         return $this->redirect(InnovationService::link((int) $media['id']));
     }
@@ -183,7 +183,7 @@ final class InnovationController extends Controller
         $media = InnovationService::findVisible((int) $id);
         $reason = mb_substr(trim((string) $this->request->input('reason', '')), 0, 1000);
         InnovationService::delete($media, $reason !== '' ? $reason : null);
-        Session::flash('success', 'ลบสื่อนวัตกรรม "' . $media['title'] . '" แล้ว');
+        Flash::success('ลบสื่อนวัตกรรม "' . $media['title'] . '" แล้ว');
 
         return $this->redirect('/academic/innovation/media' . (InnovationService::isOwner($media) ? '?view=mine' : ''));
     }
@@ -197,7 +197,7 @@ final class InnovationController extends Controller
         }
         $parent = (int) $this->request->input('parent_id', 0);
         InnovationService::addComment($media, $body, $parent > 0 ? $parent : null);
-        Session::flash('success', $parent > 0 ? 'ตอบกลับแล้ว' : 'บันทึกข้อเสนอแนะแล้ว');
+        Flash::success($parent > 0 ? 'ตอบกลับแล้ว' : 'บันทึกข้อเสนอแนะแล้ว');
 
         return $this->redirect(InnovationService::link((int) $media['id']) . '#feedback');
     }

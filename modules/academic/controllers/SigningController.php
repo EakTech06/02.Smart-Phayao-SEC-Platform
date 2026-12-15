@@ -9,8 +9,8 @@ use Core\Auth;
 use Core\Controller;
 use Core\Exceptions\HttpException;
 use Core\Exceptions\ValidationException;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Modules\Academic\Services\InnovationLookup;
 use Modules\Academic\Services\InnovationService;
 use Modules\Academic\Services\ResearchService;
@@ -74,7 +74,7 @@ final class SigningController extends Controller
         $ctx = $this->context($kind, $record);
         $editable = SigningService::editableOrders($ctx, (int) Auth::id(), ResearchService::canReview());
         SigningService::saveBoxes($ctx, $this->boxInput(), $editable, (int) Auth::id());
-        Session::flash('success', 'บันทึกตำแหน่งลายเซ็นแล้ว');
+        Flash::success('บันทึกตำแหน่งลายเซ็นแล้ว');
 
         return $this->redirect($ctx['base'] . '/sign');
     }
@@ -121,7 +121,7 @@ final class SigningController extends Controller
         $service = InnovationService::class;
         if ($mode === 'submit') {
             $to = $service::submit($record, $password);
-            Session::flash('success', 'ลงนามลำดับที่ 1 และส่งเรียบร้อยแล้ว: ' . $this->statusLabel($kind, $to) . ' ผู้ตรวจจะได้รับการแจ้งเตือน');
+            Flash::success('ลงนามลำดับที่ 1 และส่งเรียบร้อยแล้ว: ' . $this->statusLabel($kind, $to) . ' ผู้ตรวจจะได้รับการแจ้งเตือน');
 
             return $this->redirect($ctx['base']);
         }
@@ -130,7 +130,7 @@ final class SigningController extends Controller
         }
         $order = (int) $ctx['awaiting'];
         $to = $service::signStep($record, $order, $password);
-        Session::flash('success', 'ลงนามลำดับที่ ' . $order . ' เรียบร้อยแล้ว: ' . $this->statusLabel($kind, $to));
+        Flash::success('ลงนามลำดับที่ ' . $order . ' เรียบร้อยแล้ว: ' . $this->statusLabel($kind, $to));
 
         return $this->redirect($ctx['base']);
     }
@@ -140,7 +140,7 @@ final class SigningController extends Controller
         [$kind, $record] = $this->resolve($area, $sub, $id);
         $note = mb_substr(trim((string) $this->request->input('note', '')), 0, 1000);
         InnovationService::returnFromSigning($record, $note);
-        Session::flash('success', 'ส่งกลับแก้ไขแล้ว และแจ้งครูเจ้าของงานแล้ว');
+        Flash::success('ส่งกลับแก้ไขแล้ว และแจ้งครูเจ้าของงานแล้ว');
 
         return $this->redirect($this->base($kind, $record));
     }
@@ -150,7 +150,7 @@ final class SigningController extends Controller
         [$kind, $record] = $this->resolve($area, $sub, $id);
         $reason = mb_substr(trim((string) $this->request->input('reason', '')), 0, 500);
         InnovationService::revokeApproval($record, $reason);
-        Session::flash('success', 'ยกเลิกการอนุมัติแล้ว ลายเซ็นและเลขที่เอกสารถูกยกเลิก');
+        Flash::success('ยกเลิกการอนุมัติแล้ว ลายเซ็นและเลขที่เอกสารถูกยกเลิก');
 
         return $this->redirect($this->base($kind, $record));
     }

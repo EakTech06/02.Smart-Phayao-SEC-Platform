@@ -77,7 +77,7 @@ $id = (int) $user['id'];
                     <td class="small"><?= e($o['expires_at'] !== null ? thai_date($o['expires_at'], false) : 'ถาวร') ?></td>
                     <td class="text-end">
 
-                    <form method="post" action="<?= e(url('/users/' . $id . '/permissions/delete')) ?>" class="d-inline" data-confirm="ลบการกำหนดสิทธิ์นี้?">
+                    <form method="post" action="<?= e(url('/users/' . $id . '/permissions/delete')) ?>" class="d-inline" data-confirm-variant="delete" data-confirm="ลบการกำหนดสิทธิ์นี้?">
                         <?= csrf_field() ?>
                         <input type="hidden" name="permission_id" value="<?= (int) $o['permission_id'] ?>">
                         <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>

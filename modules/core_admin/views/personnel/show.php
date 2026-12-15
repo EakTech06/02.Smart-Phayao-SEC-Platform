@@ -44,7 +44,7 @@ $accountErrors = array_filter([error_for('account'), error_for('username'), erro
     <?php endif; ?>
     <?php if ($canDelete): ?>
       <form method="post" action="<?= e(url("/personnel/{$id}")) ?>"
-            data-confirm="ลบข้อมูลบุคลากร <?= e($name) ?>?<?= $employee['user_id'] !== null ? ' (บัญชีผู้ใช้จะถูกระงับ)' : '' ?>">
+            data-confirm-variant="delete" data-confirm="ลบข้อมูลบุคลากร <?= e($name) ?>?<?= $employee['user_id'] !== null ? ' (บัญชีผู้ใช้จะถูกระงับ)' : '' ?>">
         <?= csrf_field() ?>
         <input type="hidden" name="_method" value="DELETE">
         <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>ลบ</button>
@@ -92,7 +92,7 @@ $accountErrors = array_filter([error_for('account'), error_for('username'), erro
               <span class="font-monospace">*********<?= e($employee['national_id_last4']) ?></span>
               <?php if ($canReveal): ?>
                 <form method="post" action="<?= e(url("/personnel/{$id}/national-id")) ?>" class="d-inline"
-                      data-confirm="เปิดดูเลขประจำตัวประชาชนเต็ม? การเปิดดูจะถูกบันทึกใน Audit Log">
+                      data-confirm-variant="warning" data-confirm="เปิดดูเลขประจำตัวประชาชนเต็ม? การเปิดดูจะถูกบันทึกใน Audit Log">
                   <?= csrf_field() ?>
                   <button type="submit" class="btn btn-sm btn-link p-0 ms-2 align-baseline"><i class="bi bi-eye"></i> แสดงเต็ม</button>
                 </form>

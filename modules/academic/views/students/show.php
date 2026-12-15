@@ -61,7 +61,7 @@ $code = static fn (array $list, mixed $k): string => $k === null || $k === '' ? 
         <a href="<?= e($base . '/edit') ?>" class="btn btn-outline-primary"><i class="bi bi-pencil me-1"></i>แก้ไข</a>
       <?php endif; ?>
       <?php if ($canDelete): ?>
-        <form method="post" action="<?= e($base) ?>" data-confirm="ลบข้อมูลนักเรียน <?= e($name) ?>? (ลบแบบ Soft Delete)">
+        <form method="post" action="<?= e($base) ?>" data-confirm-variant="delete" data-confirm="ลบข้อมูลนักเรียน <?= e($name) ?>? (ลบแบบ Soft Delete)">
           <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
           <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash"></i><span class="visually-hidden">ลบ</span></button>
         </form>
@@ -95,7 +95,7 @@ $code = static fn (array $list, mixed $k): string => $k === null || $k === '' ? 
           <?php if ($canSensitive && $nationalId === null && (int) $student['has_national_id'] === 1): ?>
             <dt class="col-sm-5 col-xxl-4"></dt>
             <dd class="col-sm-7 col-xxl-8">
-              <form method="post" action="<?= e($base . '/reveal-id') ?>" data-confirm="แสดงเลขเต็ม? ระบบจะบันทึกประวัติการเปิดดู">
+              <form method="post" action="<?= e($base . '/reveal-id') ?>" data-confirm-variant="warning" data-confirm="แสดงเลขเต็ม? ระบบจะบันทึกประวัติการเปิดดู">
                 <?= csrf_field() ?>
                 <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye me-1"></i>แสดงเลขเต็ม</button>
               </form>
@@ -319,7 +319,7 @@ $code = static fn (array $list, mixed $k): string => $k === null || $k === '' ? 
                   <?php if ($canManageEnrollments): ?>
                     <td class="text-end text-nowrap">
                       <a href="<?= e($base . '/enrollments/' . (int) $en['id'] . '/edit') ?>" class="btn btn-sm btn-outline-primary" aria-label="แก้ไข"><i class="bi bi-pencil"></i></a>
-                      <form method="post" action="<?= e($base . '/enrollments/' . (int) $en['id']) ?>" class="d-inline" data-confirm="ลบข้อมูลการรับบริการ <?= e($en['year_name']) ?>?">
+                      <form method="post" action="<?= e($base . '/enrollments/' . (int) $en['id']) ?>" class="d-inline" data-confirm-variant="delete" data-confirm="ลบข้อมูลการรับบริการ <?= e($en['year_name']) ?>?">
                         <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
                         <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="ลบ"><i class="bi bi-trash"></i></button>
                       </form>
@@ -410,7 +410,7 @@ $code = static fn (array $list, mixed $k): string => $k === null || $k === '' ? 
                 <div class="small text-muted"><?= e($doc['original_name']) ?> · <?= e(FileService::humanSize((int) $doc['size_bytes'])) ?> · <?= e(thai_date((string) $doc['created_at'])) ?></div>
               </div>
               <?php if ($canUpdate): ?>
-                <form method="post" action="<?= e($base . '/documents/' . (int) $doc['id']) ?>" data-confirm="ลบเอกสาร <?= e($doc['original_name']) ?>?">
+                <form method="post" action="<?= e($base . '/documents/' . (int) $doc['id']) ?>" data-confirm-variant="delete" data-confirm="ลบเอกสาร <?= e($doc['original_name']) ?>?">
                   <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
                   <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="ลบ"><i class="bi bi-trash"></i></button>
                 </form>

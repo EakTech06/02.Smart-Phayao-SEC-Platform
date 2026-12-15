@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Core\Config;
 use Core\Csrf;
+use Core\Flash;
 use Core\Rbac;
 use Core\Request;
 use Core\Security;
@@ -77,6 +78,38 @@ function errors(): array
 function error_for(string $field): ?string
 {
     return errors()[$field][0] ?? null;
+}
+
+/**
+ * Bootstrap Alert มาตรฐาน (แจ้งเตือนในหน้า เช่น ข้อมูลไม่ครบ ข้อจำกัดการใช้งาน สถานะการดำเนินงาน)
+ * $type: success | danger | warning | info | primary (รับ error เป็น danger ได้) — ข้อความถูก escape เสมอ
+ */
+function alert_box(string $type, string $message, bool $dismissible = true, ?string $title = null): string
+{
+    $type = $type === 'error' ? 'danger' : $type;
+    $icons = [
+        'success' => 'check-circle-fill', 'danger' => 'x-octagon-fill', 'warning' => 'exclamation-triangle-fill',
+        'info' => 'info-circle-fill', 'primary' => 'bell-fill',
+    ];
+    if (!isset($icons[$type])) {
+        $type = 'info';
+    }
+    // ข้อผิดพลาด/คำเตือนให้โปรแกรมอ่านหน้าจออ่านทันที ส่วนอื่นอ่านเมื่อว่าง
+    $role = in_array($type, ['danger', 'warning'], true) ? 'role="alert"' : 'role="status" aria-live="polite"';
+    $html = '<div class="alert alert-' . $type . ($dismissible ? ' alert-dismissible fade show' : '') . ' d-flex align-items-start gap-2" ' . $role . '>'
+        . '<i class="bi bi-' . $icons[$type] . ' flex-shrink-0 mt-1" aria-hidden="true"></i><div class="flex-grow-1 text-break">'
+        . ($title !== null && $title !== '' ? '<div class="fw-semibold">' . e($title) . '</div>' : '')
+        . e($message) . '</div>'
+        . ($dismissible ? '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="ปิด"></button>' : '')
+        . '</div>';
+
+    return $html;
+}
+
+/** ตั้ง Flash Message สำหรับแสดงผ่าน SweetAlert2 หลัง redirect (ดู Core\Flash) */
+function flash_message(string $type, string $message, ?string $title = null): void
+{
+    Flash::set($type, $message, $title);
 }
 
 function can(string $permission): bool

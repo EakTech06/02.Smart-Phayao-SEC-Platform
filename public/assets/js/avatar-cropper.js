@@ -36,13 +36,7 @@
   const pointers = new Map();
   let pinch = null;
 
-  const notify = (msg) => {
-    if (window.Swal) {
-      Swal.fire({ icon: 'warning', text: msg, confirmButtonText: 'ตกลง' });
-    } else {
-      alert(msg);
-    }
-  };
+  const notify = (msg) => NotificationService.warning(msg);
 
   const scale = () => s.base * s.z;
 

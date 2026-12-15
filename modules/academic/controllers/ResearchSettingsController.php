@@ -9,8 +9,8 @@ use Core\Auth;
 use Core\Controller;
 use Core\Database;
 use Core\Exceptions\ValidationException;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Modules\Academic\Services\InnovationLookup;
 use Modules\Academic\Services\ResearchLookup;
 use Modules\Academic\Services\ResearchService;
@@ -39,7 +39,7 @@ final class ResearchSettingsController extends Controller
     public function typeStore(string $kind): Response
     {
         ResearchSettingsService::saveType($kind, $this->typeData(), null);
-        Session::flash('success', 'เพิ่ม' . (ResearchLookup::KINDS[$kind] ?? 'ประเภท') . 'แล้ว');
+        Flash::success('เพิ่ม' . (ResearchLookup::KINDS[$kind] ?? 'ประเภท') . 'แล้ว');
 
         return $this->redirect(self::BACK . '#types-' . $kind);
     }
@@ -47,7 +47,7 @@ final class ResearchSettingsController extends Controller
     public function typeUpdate(string $kind, string $id): Response
     {
         ResearchSettingsService::saveType($kind, $this->typeData(), (int) $id);
-        Session::flash('success', 'บันทึก' . (ResearchLookup::KINDS[$kind] ?? 'ประเภท') . 'แล้ว');
+        Flash::success('บันทึก' . (ResearchLookup::KINDS[$kind] ?? 'ประเภท') . 'แล้ว');
 
         return $this->redirect(self::BACK . '#types-' . $kind);
     }
@@ -55,7 +55,7 @@ final class ResearchSettingsController extends Controller
     public function roundStore(): Response
     {
         ResearchSettingsService::saveRound($this->roundData(), null);
-        Session::flash('success', 'เพิ่มรอบการส่งแล้ว');
+        Flash::success('เพิ่มรอบการส่งแล้ว');
 
         return $this->redirect(self::BACK . '#rounds');
     }
@@ -63,7 +63,7 @@ final class ResearchSettingsController extends Controller
     public function roundUpdate(string $id): Response
     {
         ResearchSettingsService::saveRound($this->roundData(), (int) $id);
-        Session::flash('success', 'บันทึกรอบการส่งแล้ว');
+        Flash::success('บันทึกรอบการส่งแล้ว');
 
         return $this->redirect(self::BACK . '#rounds');
     }
@@ -71,7 +71,7 @@ final class ResearchSettingsController extends Controller
     public function roundDestroy(string $id): Response
     {
         ResearchSettingsService::deleteRound((int) $id);
-        Session::flash('success', 'ลบรอบการส่งแล้ว');
+        Flash::success('ลบรอบการส่งแล้ว');
 
         return $this->redirect(self::BACK . '#rounds');
     }
@@ -91,7 +91,7 @@ final class ResearchSettingsController extends Controller
             [InnovationLookup::REPORT_DUE_SETTING, (string) (int) $raw, Auth::id()]
         );
         Audit::log('settings.updated', 'academic', 'settings', InnovationLookup::REPORT_DUE_SETTING, ['value' => $old], ['value' => (int) $raw]);
-        Session::flash('success', 'บันทึกกำหนดส่งรายงานการใช้สื่อแล้ว');
+        Flash::success('บันทึกกำหนดส่งรายงานการใช้สื่อแล้ว');
 
         return $this->redirect(self::BACK . '#innovation-settings');
     }
@@ -112,7 +112,7 @@ final class ResearchSettingsController extends Controller
             [ResearchLookup::REMIND_SETTING, implode(',', $days), Auth::id()]
         );
         Audit::log('settings.updated', 'academic', 'settings', ResearchLookup::REMIND_SETTING, ['value' => $old], ['value' => $days]);
-        Session::flash('success', 'บันทึกการแจ้งเตือนล่วงหน้า ' . implode(' / ', $days) . ' วันก่อนครบกำหนดแล้ว');
+        Flash::success('บันทึกการแจ้งเตือนล่วงหน้า ' . implode(' / ', $days) . ' วันก่อนครบกำหนดแล้ว');
 
         return $this->redirect(self::BACK . '#reminder-settings');
     }

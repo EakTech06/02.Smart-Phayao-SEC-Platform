@@ -8,6 +8,7 @@ use Core\Controller;
 use Core\Database;
 use Core\Exceptions\HttpException;
 use Core\Exceptions\ValidationException;
+use Core\Flash;
 use Core\Rbac;
 use Core\Response;
 use Core\Session;
@@ -68,7 +69,7 @@ final class PersonnelController extends Controller
         $this->authorize('core.employees.create_all');
         $data = $this->personnelData($this->request->all());
         $id = PersonnelService::create($data);
-        Session::flash('success', 'เพิ่มข้อมูลบุคลากรเรียบร้อยแล้ว');
+        Flash::success('เพิ่มข้อมูลบุคลากรเรียบร้อยแล้ว');
 
         return $this->redirect('/personnel/' . $id);
     }
@@ -88,7 +89,7 @@ final class PersonnelController extends Controller
         $data = $this->personnelData($input); // สังกัด: ตรวจสิทธิ์/ความสัมพันธ์ที่ PersonnelService::resolveAffiliation
 
         PersonnelService::update($employee, $data);
-        Session::flash('success', 'บันทึกข้อมูลบุคลากรเรียบร้อยแล้ว'
+        Flash::success('บันทึกข้อมูลบุคลากรเรียบร้อยแล้ว'
             . ($data['status'] !== 'active' && $employee['user_id'] !== null && $employee['status'] === 'active'
                 ? ' และระงับบัญชีผู้ใช้ที่ผูกไว้แล้ว' : ''));
 
@@ -100,7 +101,7 @@ final class PersonnelController extends Controller
         $this->authorize('core.employees.delete_all');
         $employee = $this->findVisible($id);
         PersonnelService::delete($employee);
-        Session::flash('success', 'ลบข้อมูลบุคลากร ' . PersonnelService::displayName($employee) . ' เรียบร้อยแล้ว');
+        Flash::success('ลบข้อมูลบุคลากร ' . PersonnelService::displayName($employee) . ' เรียบร้อยแล้ว');
 
         return $this->redirect('/personnel');
     }
@@ -127,7 +128,7 @@ final class PersonnelController extends Controller
             is_string($username) ? $username : null,
             $this->intList('roles')
         );
-        Session::flash('success', 'สร้างบัญชีผู้ใช้จากข้อมูลบุคลากรเรียบร้อยแล้ว');
+        Flash::success('สร้างบัญชีผู้ใช้จากข้อมูลบุคลากรเรียบร้อยแล้ว');
         Session::flash('temp_password', $temp);
 
         return $this->redirect('/users/' . $userId);
@@ -138,7 +139,7 @@ final class PersonnelController extends Controller
         $this->authorize('core.users.update_all');
         $employee = $this->findVisible($id);
         UserService::linkEmployee((int) $this->request->input('user_id', 0), $employee);
-        Session::flash('success', 'ผูกบัญชีผู้ใช้กับบุคลากรเรียบร้อยแล้ว');
+        Flash::success('ผูกบัญชีผู้ใช้กับบุคลากรเรียบร้อยแล้ว');
 
         return $this->redirect('/personnel/' . (int) $employee['id']);
     }
@@ -218,12 +219,12 @@ final class PersonnelController extends Controller
         $this->authorize('core.employees.import_all');
         if ($this->request->input('cancel') === '1') {
             PersonnelImportService::discard();
-            Session::flash('info', 'ยกเลิกการนำเข้าแล้ว');
+            Flash::info('ยกเลิกการนำเข้าแล้ว');
 
             return $this->redirect('/personnel/import');
         }
         $result = PersonnelImportService::commit();
-        Session::flash('success', "นำเข้าเรียบร้อย: เพิ่มใหม่ {$result['created']} รายการ, แก้ไข {$result['updated']} รายการ");
+        Flash::success("นำเข้าเรียบร้อย: เพิ่มใหม่ {$result['created']} รายการ, แก้ไข {$result['updated']} รายการ");
 
         return $this->redirect('/personnel');
     }

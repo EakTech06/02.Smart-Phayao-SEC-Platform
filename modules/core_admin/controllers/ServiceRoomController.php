@@ -6,8 +6,8 @@ namespace Modules\CoreAdmin\Controllers;
 
 use Core\Controller;
 use Core\Exceptions\HttpException;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Modules\CoreAdmin\Models\ServiceRoomModel;
 use Modules\CoreAdmin\Services\ServiceRoomService;
 
@@ -45,7 +45,7 @@ final class ServiceRoomController extends Controller
         $this->authorize('core.service_rooms.manage_all');
         $data = $this->validate(ServiceRoomService::rules(), ServiceRoomService::LABELS);
         ServiceRoomService::create($data, ServiceRoomService::teacherIdsInput($this->request->input('teacher_ids', [])));
-        Session::flash('success', 'เพิ่มห้องบริการเรียบร้อยแล้ว');
+        Flash::success('เพิ่มห้องบริการเรียบร้อยแล้ว');
 
         return $this->redirect('/service-rooms?year=' . (int) $data['academic_year_id']);
     }
@@ -63,7 +63,7 @@ final class ServiceRoomController extends Controller
         $room = $this->find($id);
         $data = $this->validate(ServiceRoomService::rules(), ServiceRoomService::LABELS);
         ServiceRoomService::update($room, $data, ServiceRoomService::teacherIdsInput($this->request->input('teacher_ids', [])));
-        Session::flash('success', 'บันทึกข้อมูลห้องบริการเรียบร้อยแล้ว');
+        Flash::success('บันทึกข้อมูลห้องบริการเรียบร้อยแล้ว');
 
         return $this->redirect('/service-rooms?year=' . (int) $data['academic_year_id']);
     }
@@ -73,7 +73,7 @@ final class ServiceRoomController extends Controller
         $this->authorize('core.service_rooms.manage_all');
         $room = $this->find($id);
         ServiceRoomService::delete($room);
-        Session::flash('success', 'ลบห้องบริการ ' . $room['room_code'] . ' เรียบร้อยแล้ว');
+        Flash::success('ลบห้องบริการ ' . $room['room_code'] . ' เรียบร้อยแล้ว');
 
         return $this->redirect('/service-rooms?year=' . (int) $room['academic_year_id']);
     }

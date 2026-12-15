@@ -10,10 +10,10 @@ use Core\Database;
 use Core\ErrorHandler;
 use Core\Exceptions\HttpException;
 use Core\Exceptions\ValidationException;
+use Core\Flash;
 use Core\GoogleWorkspace;
 use Core\Rbac;
 use Core\Response;
-use Core\Session;
 use Core\XlsxWriter;
 use Modules\Academic\Services\StudentCompleteness;
 use Core\Setting;
@@ -127,7 +127,7 @@ final class StudentController extends Controller
     {
         $data = $this->validateStudent(true, null);
         $id = StudentService::create($data, true, $this->request->all());
-        Session::flash('success', 'เพิ่มนักเรียนเรียบร้อยแล้ว');
+        Flash::success('เพิ่มนักเรียนเรียบร้อยแล้ว');
 
         return $this->redirect('/academic/students/' . $id);
     }
@@ -142,7 +142,7 @@ final class StudentController extends Controller
         $student = $this->findEditable($id);
         $data = $this->validateStudent(false, (int) $student['id']);
         StudentService::update($student, $data, $this->request->all());
-        Session::flash('success', 'บันทึกข้อมูลนักเรียนเรียบร้อยแล้ว');
+        Flash::success('บันทึกข้อมูลนักเรียนเรียบร้อยแล้ว');
 
         return $this->redirect('/academic/students/' . (int) $student['id']);
     }
@@ -151,7 +151,7 @@ final class StudentController extends Controller
     {
         $student = $this->find($id);
         StudentService::delete($student);
-        Session::flash('success', 'ลบข้อมูลนักเรียน ' . StudentService::displayName($student) . ' เรียบร้อยแล้ว');
+        Flash::success('ลบข้อมูลนักเรียน ' . StudentService::displayName($student) . ' เรียบร้อยแล้ว');
 
         return $this->redirect('/academic/students');
     }
@@ -171,7 +171,7 @@ final class StudentController extends Controller
         $student = $this->find($id);
         $data = $this->validate(StudentStatusService::RULES, StudentStatusService::LABELS);
         StudentStatusService::change($student, $data);
-        Session::flash('success', 'เปลี่ยนสถานะเป็น "' . StudentLookup::statusLabel((string) $data['to_status']) . '" เรียบร้อยแล้ว');
+        Flash::success('เปลี่ยนสถานะเป็น "' . StudentLookup::statusLabel((string) $data['to_status']) . '" เรียบร้อยแล้ว');
 
         return $this->redirect('/academic/students/' . (int) $student['id'] . '#status');
     }
@@ -199,7 +199,7 @@ final class StudentController extends Controller
         ErrorHandler::doNotFlash(...array_merge(array_keys(StudentService::sensitiveRules()), ['multiple_disabilities', 'card_types']));
         $data = $this->validate(StudentService::sensitiveRules(), StudentService::SENSITIVE_LABELS);
         StudentService::saveSensitive((int) $student['id'], $data, $this->stringList('multiple_disabilities'), $this->stringList('card_types'));
-        Session::flash('success', 'บันทึกข้อมูลความพิการและสุขภาพเรียบร้อยแล้ว (เข้ารหัสแล้ว)');
+        Flash::success('บันทึกข้อมูลความพิการและสุขภาพเรียบร้อยแล้ว (เข้ารหัสแล้ว)');
 
         return $this->redirect('/academic/students/' . (int) $student['id'] . '#health');
     }
@@ -216,7 +216,7 @@ final class StudentController extends Controller
         $student = $this->find($id);
         $data = $this->validate(StudentService::enrollmentRules(), StudentService::labels());
         StudentService::saveEnrollment((int) $student['id'], $data, null);
-        Session::flash('success', 'บันทึกการรับบริการเรียบร้อยแล้ว');
+        Flash::success('บันทึกการรับบริการเรียบร้อยแล้ว');
 
         return $this->redirect('/academic/students/' . (int) $student['id'] . '#enrollments');
     }
@@ -234,7 +234,7 @@ final class StudentController extends Controller
         $enrollment = $this->findEnrollment($student, $eid);
         $data = $this->validate(StudentService::enrollmentRules(), StudentService::labels());
         StudentService::saveEnrollment((int) $student['id'], $data, $enrollment);
-        Session::flash('success', 'บันทึกการรับบริการเรียบร้อยแล้ว');
+        Flash::success('บันทึกการรับบริการเรียบร้อยแล้ว');
 
         return $this->redirect('/academic/students/' . (int) $student['id'] . '#enrollments');
     }
@@ -243,7 +243,7 @@ final class StudentController extends Controller
     {
         $student = $this->find($id);
         StudentService::deleteEnrollment($this->findEnrollment($student, $eid));
-        Session::flash('success', 'ลบข้อมูลการรับบริการเรียบร้อยแล้ว');
+        Flash::success('ลบข้อมูลการรับบริการเรียบร้อยแล้ว');
 
         return $this->redirect('/academic/students/' . (int) $student['id'] . '#enrollments');
     }
@@ -276,7 +276,7 @@ final class StudentController extends Controller
             'visibility' => 'private',
             'title' => $label . ($note !== '' ? ': ' . mb_substr($note, 0, 150) : ''),
         ]);
-        Session::flash('success', 'อัปโหลด' . $label . 'เรียบร้อยแล้ว');
+        Flash::success('อัปโหลด' . $label . 'เรียบร้อยแล้ว');
 
         return $this->redirect('/academic/students/' . (int) $student['id'] . '#documents');
     }
@@ -292,7 +292,7 @@ final class StudentController extends Controller
             throw new HttpException(403);
         }
         FileService::delete($file);
-        Session::flash('success', 'ลบเอกสาร ' . $file['original_name'] . ' เรียบร้อยแล้ว');
+        Flash::success('ลบเอกสาร ' . $file['original_name'] . ' เรียบร้อยแล้ว');
 
         return $this->redirect('/academic/students/' . (int) $student['id'] . '#documents');
     }

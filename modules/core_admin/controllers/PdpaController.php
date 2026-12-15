@@ -7,9 +7,9 @@ namespace Modules\CoreAdmin\Controllers;
 use Core\Auth;
 use Core\Controller;
 use Core\Exceptions\HttpException;
+use Core\Flash;
 use Core\GoogleWorkspace;
 use Core\Response;
-use Core\Session;
 use Modules\CoreAdmin\Services\FileService;
 use Modules\CoreAdmin\Services\PdpaService;
 
@@ -32,7 +32,7 @@ final class PdpaController extends Controller
             (string) $this->request->input('details', ''),
             $_FILES['attachment'] ?? null
         );
-        Session::flash('success', 'ยื่นคำขอ ' . $request['request_no'] . ' เรียบร้อยแล้ว ผู้ดูแลจะดำเนินการภายใน ' . PdpaService::DUE_DAYS . ' วัน');
+        Flash::success('ยื่นคำขอ ' . $request['request_no'] . ' เรียบร้อยแล้ว ผู้ดูแลจะดำเนินการภายใน ' . PdpaService::DUE_DAYS . ' วัน');
 
         return $this->redirect('/pdpa/' . (int) $request['id']);
     }
@@ -54,7 +54,7 @@ final class PdpaController extends Controller
     public function cancel(string $id): Response
     {
         PdpaService::cancel($this->find($id));
-        Session::flash('success', 'ยกเลิกคำขอเรียบร้อยแล้ว');
+        Flash::success('ยกเลิกคำขอเรียบร้อยแล้ว');
 
         return $this->redirect('/pdpa');
     }
@@ -78,7 +78,7 @@ final class PdpaController extends Controller
         $request = $this->find($id);
         $status = (string) $this->request->input('status', '');
         PdpaService::handle($request, $status, (string) $this->request->input('response', ''), $_FILES['attachment'] ?? null);
-        Session::flash('success', 'บันทึกผลและแจ้งผู้ยื่นคำขอแล้ว');
+        Flash::success('บันทึกผลและแจ้งผู้ยื่นคำขอแล้ว');
 
         return $this->redirect('/pdpa/' . (int) $request['id']);
     }

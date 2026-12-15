@@ -9,8 +9,8 @@ use Core\Auth;
 use Core\Controller;
 use Core\Exceptions\HttpException;
 use Core\Exceptions\ValidationException;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Core\Setting;
 use Core\XlsxWriter;
 use Modules\Academic\Services\InnovationService;
@@ -182,11 +182,11 @@ final class ResearchController extends Controller
         $id = ResearchService::create($data, $file);
         if ($submit) {
             ResearchService::submit(ResearchService::findOwned($id));
-            Session::flash('success', 'ส่งโครงร่างงานวิจัย (รอบที่ 1) เรียบร้อยแล้ว ผู้ตรวจจะได้รับการแจ้งเตือน');
+            Flash::success('ส่งโครงร่างงานวิจัย (รอบที่ 1) เรียบร้อยแล้ว ผู้ตรวจจะได้รับการแจ้งเตือน');
 
             return $this->redirect(ResearchService::link($id));
         }
-        Session::flash('success', 'บันทึกร่างงานวิจัยเรียบร้อยแล้ว');
+        Flash::success('บันทึกร่างงานวิจัยเรียบร้อยแล้ว');
 
         return $this->redirect(ResearchService::link($id));
     }
@@ -217,7 +217,7 @@ final class ResearchController extends Controller
     {
         $work = ResearchService::findOwned((int) $id);
         if (!in_array($work['status'], ResearchLookup::OWNER_EDITABLE, true)) {
-            Session::flash('error', 'แก้ไขได้เฉพาะงานที่เป็นร่างหรือถูกส่งกลับแก้ไข');
+            Flash::error('แก้ไขได้เฉพาะงานที่เป็นร่างหรือถูกส่งกลับแก้ไข');
 
             return $this->redirect(ResearchService::link((int) $work['id']));
         }
@@ -229,7 +229,7 @@ final class ResearchController extends Controller
     {
         $work = ResearchService::findOwned((int) $id);
         ResearchService::updateMeta($work, $this->validated($work));
-        Session::flash('success', 'บันทึกข้อมูลงานวิจัยเรียบร้อยแล้ว');
+        Flash::success('บันทึกข้อมูลงานวิจัยเรียบร้อยแล้ว');
 
         return $this->redirect(ResearchService::link((int) $work['id']));
     }
@@ -243,11 +243,11 @@ final class ResearchController extends Controller
         $no = ResearchService::addVersion($work, $file, $note !== '' ? $note : null);
         if ($this->request->input('submit') === '1') {
             $to = ResearchService::submit(ResearchService::findOwned((int) $work['id']));
-            Session::flash('success', "อัปโหลดไฟล์เวอร์ชันที่ {$no} และส่งแล้ว: " . ResearchLookup::statusLabel($to) . ' ผู้ตรวจจะได้รับการแจ้งเตือน');
+            Flash::success("อัปโหลดไฟล์เวอร์ชันที่ {$no} และส่งแล้ว: " . ResearchLookup::statusLabel($to) . ' ผู้ตรวจจะได้รับการแจ้งเตือน');
 
             return $this->redirect(ResearchService::link((int) $work['id']));
         }
-        Session::flash('success', "อัปโหลดไฟล์เวอร์ชันที่ {$no} เรียบร้อยแล้ว");
+        Flash::success("อัปโหลดไฟล์เวอร์ชันที่ {$no} เรียบร้อยแล้ว");
 
         return $this->redirect(ResearchService::link((int) $work['id']));
     }
@@ -258,7 +258,7 @@ final class ResearchController extends Controller
         $work = ResearchService::findOwned((int) $id);
         $to = ResearchService::submit($work);
         $after = ResearchService::findOwned((int) $id);
-        Session::flash('success', 'ส่งงานวิจัยแล้ว: ' . ResearchLookup::phaseLabel((int) $after['phase']) . ' · ' . ResearchLookup::statusLabel($to) . ' ผู้ตรวจจะได้รับการแจ้งเตือน');
+        Flash::success('ส่งงานวิจัยแล้ว: ' . ResearchLookup::phaseLabel((int) $after['phase']) . ' · ' . ResearchLookup::statusLabel($to) . ' ผู้ตรวจจะได้รับการแจ้งเตือน');
 
         return $this->redirect(ResearchService::link((int) $work['id']));
     }
@@ -270,7 +270,7 @@ final class ResearchController extends Controller
         $work = ResearchService::findVisible((int) $id);
         $reviewer = (int) $this->request->input('reviewer_user_id', 0);
         ResearchService::assign($work, $reviewer > 0 ? $reviewer : null);
-        Session::flash('success', $reviewer > 0 ? 'มอบหมายผู้ตรวจแล้ว และแจ้งผู้ตรวจแล้ว' : 'ยกเลิกการมอบหมายผู้ตรวจแล้ว');
+        Flash::success($reviewer > 0 ? 'มอบหมายผู้ตรวจแล้ว และแจ้งผู้ตรวจแล้ว' : 'ยกเลิกการมอบหมายผู้ตรวจแล้ว');
 
         return $this->redirect(ResearchService::link((int) $work['id']));
     }
@@ -283,7 +283,7 @@ final class ResearchController extends Controller
         $work = ResearchService::findVisible((int) $id);
         $version = ResearchService::currentVersion($work);
         if (!ResearchAnnotationService::canAnnotate($work, $version)) {
-            Session::flash('error', 'เขียนข้อเสนอแนะได้เฉพาะผู้ตรวจของงานนี้ ระหว่างรอตรวจ และไฟล์ล่าสุดเป็น PDF');
+            Flash::error('เขียนข้อเสนอแนะได้เฉพาะผู้ตรวจของงานนี้ ระหว่างรอตรวจ และไฟล์ล่าสุดเป็น PDF');
 
             return $this->redirect(ResearchService::link((int) $work['id']));
         }
@@ -300,7 +300,7 @@ final class ResearchController extends Controller
     {
         $work = ResearchService::findVisible((int) $id);
         $saved = ResearchAnnotationService::save($work, (string) $this->request->input('data', ''), (string) $this->request->input('images', '[]'));
-        Session::flash('success', $saved === null
+        Flash::success($saved === null
             ? 'ลบข้อเสนอแนะบน PDF ของเวอร์ชันนี้แล้ว (ไม่มีการเขียน)'
             : 'บันทึกข้อเสนอแนะบน PDF แล้ว (' . (int) $saved['item_count'] . ' รายการ) ครูเจ้าของงานเปิดดูและดาวน์โหลดได้ที่หน้างานวิจัย');
 
@@ -329,7 +329,7 @@ final class ResearchController extends Controller
         }
         $note = mb_substr(trim((string) $this->request->input('note', '')), 0, 1000);
         $to = ResearchService::review($work, $result, $note !== '' ? $note : null);
-        Session::flash('success', 'เปลี่ยนสถานะเป็น "' . ResearchLookup::statusLabel($to) . '" แล้ว และแจ้งครูเจ้าของงานแล้ว');
+        Flash::success('เปลี่ยนสถานะเป็น "' . ResearchLookup::statusLabel($to) . '" แล้ว และแจ้งครูเจ้าของงานแล้ว');
 
         return $this->redirect(ResearchService::link((int) $work['id']));
     }
@@ -339,7 +339,7 @@ final class ResearchController extends Controller
         $work = ResearchService::findOwned((int) $id);
         $note = mb_substr(trim((string) $this->request->input('note', '')), 0, 1000);
         ResearchService::cancelByOwner($work, $note !== '' ? $note : null);
-        Session::flash('success', 'ยกเลิกงานวิจัยแล้ว');
+        Flash::success('ยกเลิกงานวิจัยแล้ว');
 
         return $this->redirect(ResearchService::link((int) $work['id']));
     }
@@ -349,7 +349,7 @@ final class ResearchController extends Controller
         $work = ResearchService::findVisible((int) $id);
         $reason = mb_substr(trim((string) $this->request->input('reason', '')), 0, 1000);
         ResearchService::delete($work, $reason !== '' ? $reason : null);
-        Session::flash('success', 'ลบงานวิจัย "' . $work['title'] . '" แล้ว');
+        Flash::success('ลบงานวิจัย "' . $work['title'] . '" แล้ว');
 
         return $this->redirect('/academic/research/works' . (ResearchService::isOwner($work) ? '?view=mine' : ''));
     }
@@ -366,7 +366,7 @@ final class ResearchController extends Controller
         }
         $parent = (int) $this->request->input('parent_id', 0);
         ResearchService::addComment($work, $body, $parent > 0 ? $parent : null);
-        Session::flash('success', $parent > 0 ? 'ตอบกลับแล้ว' : 'บันทึกข้อเสนอแนะแล้ว');
+        Flash::success($parent > 0 ? 'ตอบกลับแล้ว' : 'บันทึกข้อเสนอแนะแล้ว');
 
         return $this->redirect(ResearchService::link((int) $work['id']) . '#feedback');
     }

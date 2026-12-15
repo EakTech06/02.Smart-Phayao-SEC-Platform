@@ -11,6 +11,7 @@ use Core\Csrf;
 use Core\Database;
 use Core\Exceptions\HttpException;
 use Core\Exceptions\ValidationException;
+use Core\Flash;
 use Core\LoginThrottle;
 use Core\Password;
 use Core\Response;
@@ -104,7 +105,7 @@ final class AuthController extends Controller
     public function logout(): Response
     {
         Auth::logout();
-        Session::flash('success', 'ออกจากระบบเรียบร้อยแล้ว');
+        Flash::success('ออกจากระบบเรียบร้อยแล้ว');
 
         return $this->redirect('/'); // กลับหน้าแรก (แดชบอร์ดสาธารณะ)
     }
@@ -152,7 +153,7 @@ final class AuthController extends Controller
         Csrf::rotate();
         Auth::refresh();
         Audit::log('auth.password_changed', 'core', 'users', $userId);
-        Session::flash('success', 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว');
+        Flash::success('เปลี่ยนรหัสผ่านเรียบร้อยแล้ว');
 
         return $this->redirect('/dashboard');
     }

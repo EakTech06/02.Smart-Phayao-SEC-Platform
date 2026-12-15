@@ -19,13 +19,13 @@ $isActive = $user['status'] === 'active';
     <div class="d-flex flex-wrap gap-2">
       <a class="btn btn-sm btn-primary" href="<?= e(url("/users/{$id}/edit")) ?>"><i class="bi bi-pencil me-1"></i>แก้ไข</a>
 
-      <form method="post" action="<?= e(url("/users/{$id}/reset-password")) ?>" data-confirm="รีเซ็ตรหัสผ่านและปลดล็อกบัญชีนี้?">
+      <form method="post" action="<?= e(url("/users/{$id}/reset-password")) ?>" data-confirm-variant="warning" data-confirm="รีเซ็ตรหัสผ่านและปลดล็อกบัญชีนี้?">
         <?= csrf_field() ?>
         <button type="submit" class="btn btn-sm btn-outline-warning"><i class="bi bi-key me-1"></i>รีเซ็ตรหัสผ่าน</button>
       </form>
 
       <form method="post" action="<?= e(url("/users/{$id}/status")) ?>"
-            data-confirm="<?= $isActive ? 'ระงับบัญชีนี้และบังคับออกจากระบบ?' : 'เปิดใช้งานบัญชีนี้?' ?>">
+            data-confirm-variant="<?= $isActive ? 'warning' : 'question' ?>" data-confirm="<?= $isActive ? 'ระงับบัญชีนี้และบังคับออกจากระบบ?' : 'เปิดใช้งานบัญชีนี้?' ?>">
         <?= csrf_field() ?>
         <button type="submit" class="btn btn-sm <?= $isActive ? 'btn-outline-secondary' : 'btn-outline-success' ?>">
           <i class="bi bi-<?= $isActive ? 'pause-circle' : 'play-circle' ?> me-1"></i><?= $isActive ? 'ระงับ' : 'เปิดใช้งาน' ?>
@@ -33,7 +33,7 @@ $isActive = $user['status'] === 'active';
       </form>
 
       <?php if (can('core.users.delete_all')): ?>
-        <form method="post" action="<?= e(url("/users/{$id}")) ?>" data-confirm="ลบบัญชี <?= e($user['username']) ?> ใช่หรือไม่?">
+        <form method="post" action="<?= e(url("/users/{$id}")) ?>" data-confirm-variant="delete" data-confirm="ลบบัญชี <?= e($user['username']) ?> ใช่หรือไม่?">
           <?= csrf_field() ?>
           <input type="hidden" name="_method" value="DELETE">
           <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>ลบ</button>

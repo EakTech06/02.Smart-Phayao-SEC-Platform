@@ -97,7 +97,7 @@ $reached = match (true) {
         <button type="button" class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#cancel-box" aria-expanded="false" aria-controls="cancel-box"><i class="bi bi-slash-circle me-1"></i>ยกเลิก</button>
       <?php endif; ?>
       <?php if ($canDelete && $media['submitted_at'] === null): ?>
-        <form method="post" action="<?= e(url($base)) ?>" data-confirm="ลบร่างสื่อนวัตกรรมนี้?">
+        <form method="post" action="<?= e(url($base)) ?>" data-confirm-variant="delete" data-confirm="ลบร่างสื่อนวัตกรรมนี้?">
           <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
           <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash me-1"></i>ลบร่าง</button>
         </form>
@@ -109,7 +109,7 @@ $reached = match (true) {
 </div>
 
 <?php if ($canDelete && $media['submitted_at'] !== null): ?>
-  <form method="post" action="<?= e(url($base)) ?>" class="collapse card card-body border-danger shadow-sm mb-3" id="delete-box" data-confirm="ยืนยันลบสื่อนวัตกรรมนี้? งานจะหายจากรายการ แดชบอร์ด และรายงานทั้งหมด">
+  <form method="post" action="<?= e(url($base)) ?>" class="collapse card card-body border-danger shadow-sm mb-3" id="delete-box" data-confirm-variant="delete" data-confirm="ยืนยันลบสื่อนวัตกรรมนี้? งานจะหายจากรายการ แดชบอร์ด และรายงานทั้งหมด">
     <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
     <p class="small text-body-secondary mb-2"><i class="bi bi-info-circle me-1"></i>งานนี้ส่งแล้ว เมื่อลบจะหายจากรายการ แดชบอร์ด และรายงาน<?= $isOwner ? '' : ' และแจ้งผู้จัดทำ' ?> (ไฟล์และประวัติยังเก็บไว้ในระบบ)</p>
     <label class="form-label fw-semibold" for="delete-reason">เหตุผลที่ลบ <span class="text-danger">*</span></label>
@@ -119,7 +119,7 @@ $reached = match (true) {
 <?php endif; ?>
 
 <?php if ($isOwner && in_array($status, InnovationLookup::OWNER_CANCELLABLE, true) && !($status === 'draft' && $media['submitted_at'] === null)): ?>
-  <form method="post" action="<?= e(url($base . '/cancel')) ?>" class="collapse card card-body shadow-sm mb-3" id="cancel-box" data-confirm="ยืนยันยกเลิกสื่อนวัตกรรมนี้? (ยกเลิกแล้วส่งต่อไม่ได้)">
+  <form method="post" action="<?= e(url($base . '/cancel')) ?>" class="collapse card card-body shadow-sm mb-3" id="cancel-box" data-confirm-variant="warning" data-confirm="ยืนยันยกเลิกสื่อนวัตกรรมนี้? (ยกเลิกแล้วส่งต่อไม่ได้)">
     <?= csrf_field() ?>
     <label class="form-label fw-semibold" for="cancel-note">เหตุผลที่ยกเลิก</label>
     <textarea id="cancel-note" name="note" rows="2" maxlength="1000" class="form-control mb-2"></textarea>

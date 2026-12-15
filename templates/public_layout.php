@@ -44,6 +44,7 @@
   &copy; <?= e(date('Y') + 543) ?> <?= e(Core\Setting::get('org.name', config('app.org'))) ?>
 </footer>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<?php require __DIR__ . '/notify_assets.php'; ?>
 <script src="<?= e(asset('js/ui.js')) ?>"></script>
 </body>
 </html>

@@ -187,7 +187,7 @@
         </form>
 
         <?php if ($signature !== null): ?>
-          <form method="post" action="<?= e(url('/profile/signature')) ?>" data-confirm="ลบภาพลายเซ็น? (ลายเซ็นที่ประทับในเอกสารแล้วไม่เปลี่ยนแปลง)">
+          <form method="post" action="<?= e(url('/profile/signature')) ?>" data-confirm-variant="delete" data-confirm="ลบภาพลายเซ็น? (ลายเซ็นที่ประทับในเอกสารแล้วไม่เปลี่ยนแปลง)">
             <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
             <button type="submit" class="btn btn-link text-danger px-0 btn-sm"><i class="bi bi-trash me-1"></i>ลบภาพลายเซ็น</button>
           </form>
@@ -227,7 +227,7 @@
               <?= csrf_field() ?>
               <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-send me-1"></i>ส่งข้อความทดสอบ</button>
             </form>
-            <form method="post" action="<?= e(url('/profile/telegram')) ?>" class="ms-auto" data-confirm="ยกเลิกการเชื่อม Telegram? จะไม่ได้รับการแจ้งเตือนทางแชตอีก (เชื่อมใหม่ได้ภายหลัง)">
+            <form method="post" action="<?= e(url('/profile/telegram')) ?>" class="ms-auto" data-confirm-variant="warning" data-confirm="ยกเลิกการเชื่อม Telegram? จะไม่ได้รับการแจ้งเตือนทางแชตอีก (เชื่อมใหม่ได้ภายหลัง)">
               <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
               <button type="submit" class="btn btn-sm btn-link text-danger"><i class="bi bi-x-circle me-1"></i>ยกเลิกการเชื่อม</button>
             </form>

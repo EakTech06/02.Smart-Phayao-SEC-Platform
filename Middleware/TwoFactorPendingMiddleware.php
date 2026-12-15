@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Middleware;
 
+use Core\Flash;
 use Core\MiddlewareInterface;
 use Core\Request;
 use Core\Response;
@@ -22,7 +23,7 @@ final class TwoFactorPendingMiddleware implements MiddlewareInterface
         if (!is_int($userId) || (time() - $started) > self::TTL) {
             Session::forget('_2fa_uid');
             Session::forget('_2fa_started');
-            Session::flash('warning', 'หมดเวลายืนยันตัวตน กรุณาเข้าสู่ระบบอีกครั้ง');
+            Flash::warning('หมดเวลายืนยันตัวตน กรุณาเข้าสู่ระบบอีกครั้ง', 'หมดเวลาใช้งาน');
 
             return Response::redirect('/login');
         }

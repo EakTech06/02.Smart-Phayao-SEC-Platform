@@ -100,7 +100,7 @@ $visibilityBadge = ['private' => 'secondary', 'department' => 'info', 'public' =
           <?php endif; ?>
           <a href="<?= e($download) ?>" class="btn btn-sm btn-outline-primary" title="ดาวน์โหลด"><i class="bi bi-download"></i></a>
           <?php if (FileService::canDelete($f)): ?>
-            <form method="post" action="<?= e(url('/files/' . $f['uuid'])) ?>" data-confirm="ลบไฟล์ <?= e($f['original_name']) ?>?">
+            <form method="post" action="<?= e(url('/files/' . $f['uuid'])) ?>" data-confirm-variant="delete" data-confirm="ลบไฟล์ <?= e($f['original_name']) ?>?">
               <?= csrf_field() ?>
               <input type="hidden" name="_method" value="DELETE">
               <button type="submit" class="btn btn-sm btn-outline-danger" title="ลบ"><i class="bi bi-trash"></i></button>

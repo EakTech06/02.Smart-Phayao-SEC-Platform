@@ -6,8 +6,8 @@ namespace Modules\CoreAdmin\Controllers;
 
 use Core\Controller;
 use Core\Exceptions\HttpException;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Modules\CoreAdmin\Services\CalendarService;
 
 /** ปฏิทินกลาง */
@@ -109,9 +109,9 @@ final class CalendarController extends Controller
 
     private function flashResult(string $success, ?string $warning): void
     {
-        Session::flash('success', $success);
+        Flash::success($success);
         if ($warning !== null) {
-            Session::flash('warning', $warning);
+            Flash::warning($warning);
         }
     }
 

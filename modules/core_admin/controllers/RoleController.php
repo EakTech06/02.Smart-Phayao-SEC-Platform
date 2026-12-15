@@ -6,8 +6,8 @@ namespace Modules\CoreAdmin\Controllers;
 
 use Core\Controller;
 use Core\Exceptions\HttpException;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Modules\CoreAdmin\Services\RolePermissionService;
 
 final class RoleController extends Controller
@@ -36,7 +36,7 @@ final class RoleController extends Controller
         $permIds = is_array($rawPerms) ? array_map('intval', $rawPerms) : [];
 
         RolePermissionService::updateMatrix($roleId, $permIds);
-        Session::flash('success', 'บันทึกสิทธิ์ของบทบาทเรียบร้อยแล้ว');
+        Flash::success('บันทึกสิทธิ์ของบทบาทเรียบร้อยแล้ว');
         return $this->redirect('/roles?role_id=' . $roleId);
     }
 }

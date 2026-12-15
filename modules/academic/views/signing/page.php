@@ -158,7 +158,7 @@ $canAct = $mode !== 'view' && $problem === null && $isPdf;
     <?php endif; ?>
 
     <?php if ($mode === 'sign'): ?>
-      <form method="post" action="<?= e(url($signUrl . '/return')) ?>" class="card card-body shadow-sm mb-3" data-confirm="ยืนยันส่งกลับแก้ไข? ลายเซ็นที่ลงแล้วของฉบับนี้จะถูกยกเลิก">
+      <form method="post" action="<?= e(url($signUrl . '/return')) ?>" class="card card-body shadow-sm mb-3" data-confirm-variant="warning" data-confirm="ยืนยันส่งกลับแก้ไข? ลายเซ็นที่ลงแล้วของฉบับนี้จะถูกยกเลิก">
         <?= csrf_field() ?>
         <div class="fw-semibold mb-2"><i class="bi bi-arrow-return-left me-1"></i>ส่งกลับแก้ไข</div>
         <label class="form-label small" for="return-note">เหตุผล / สิ่งที่ต้องแก้ไข</label>

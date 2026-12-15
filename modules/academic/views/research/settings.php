@@ -135,7 +135,7 @@ $firstError = $errs !== [] ? (string) (array_values($errs)[0][0] ?? '') : '';
             <td><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" name="is_active" value="1" form="<?= e($fid) ?>"<?= $r['is_active'] ? ' checked' : '' ?> aria-label="ใช้งาน"></div></td>
             <td class="text-nowrap">
               <button type="submit" form="<?= e($fid) ?>" class="btn btn-sm btn-outline-primary">บันทึก</button>
-              <form method="post" action="<?= e(url('/academic/research/settings/rounds/' . (int) $r['id'])) ?>" class="d-inline" data-confirm="ลบรอบการส่งนี้?">
+              <form method="post" action="<?= e(url('/academic/research/settings/rounds/' . (int) $r['id'])) ?>" class="d-inline" data-confirm-variant="delete" data-confirm="ลบรอบการส่งนี้?">
                 <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
                 <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="ลบรอบ"><i class="bi bi-trash"></i></button>
               </form>

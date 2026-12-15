@@ -75,7 +75,7 @@ foreach ($settings as $s) {
         <?= csrf_field() ?>
         <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-link me-1"></i>ตั้ง Webhook</button>
       </form>
-      <form method="post" action="<?= e(url('/settings/telegram-webhook')) ?>" data-confirm="ยกเลิก Webhook? ระบบจะดึงข้อความจาก Bot เองเมื่อผู้ใช้กดตรวจสอบการเชื่อม">
+      <form method="post" action="<?= e(url('/settings/telegram-webhook')) ?>" data-confirm-variant="warning" data-confirm="ยกเลิก Webhook? ระบบจะดึงข้อความจาก Bot เองเมื่อผู้ใช้กดตรวจสอบการเชื่อม">
         <?= csrf_field() ?><input type="hidden" name="_method" value="DELETE">
         <button type="submit" class="btn btn-link text-danger px-1">ยกเลิก Webhook</button>
       </form>

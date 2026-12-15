@@ -24,19 +24,32 @@
       });
     }
 
-    document.querySelectorAll('form[data-confirm]').forEach((form) => {
-      form.addEventListener('submit', (event) => {
-        event.preventDefault();
-        const message = form.dataset.confirm;
-        if (window.Swal) {
-          Swal.fire({
-            title: message, icon: 'question', showCancelButton: true,
-            confirmButtonText: 'ยืนยัน', cancelButtonText: 'ยกเลิก',
-          }).then((result) => { if (result.isConfirmed) { form.submit(); } });
-        } else if (window.confirm(message)) {
-          form.submit();
-        }
-      });
+    /*
+     * <form data-confirm="ข้อความ"> ถามก่อนส่งผ่าน ConfirmService (ระบบแจ้งเตือนกลาง)
+     * ตัวเลือกเพิ่มเติม (ไม่บังคับ): data-confirm-variant="delete|warning", data-confirm-text,
+     * data-confirm-ok="ข้อความปุ่มยืนยัน", data-confirm-cancel="ข้อความปุ่มยกเลิก"
+     * ผูกแบบ delegation ที่ document จึงครอบคลุมฟอร์มในแถว DataTables หน้าอื่น ๆ และฟอร์มที่เพิ่มภายหลัง
+     */
+    document.addEventListener('submit', (event) => {
+      const form = event.target instanceof HTMLFormElement && event.target.matches('form[data-confirm]') ? event.target : null;
+      if (!form) return;
+      if (form.dataset.confirmed === '1') { // ยืนยันแล้ว: ปล่อยให้ส่งจริง
+        delete form.dataset.confirmed;
+        return;
+      }
+      // สคริปต์ตรวจฟอร์มของหน้า (เช่น ยังไม่วาดลายเซ็น) ยกเลิกการส่งไปแล้ว: ไม่ต้องถามยืนยัน
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      const d = form.dataset;
+      const options = { title: d.confirm, text: d.confirmText || '', delete: d.confirmVariant === 'delete' };
+      if (d.confirmOk) options.confirmText = d.confirmOk;
+      if (d.confirmCancel) options.cancelText = d.confirmCancel;
+      if (d.confirmVariant === 'warning') options.icon = 'warning';
+      if (window.ConfirmService) {
+        window.ConfirmService.submit(form, options, event.submitter);
+      } else if (window.confirm(d.confirm)) {
+        form.submit();
+      }
     });
 
     const copyButton = document.getElementById('copy-codes');
@@ -76,14 +89,21 @@
     setInterval(refresh, 60000);
   });
 
-  /** fetch helper ที่แนบ CSRF Token และอ่านผลแบบ JSend */
+  /**
+   * fetch helper ที่แนบ CSRF Token และอ่านผลแบบ JSend
+   * สถานะ 401/403/419 แจ้งผ่านระบบแจ้งเตือนกลางอัตโนมัติ (ปิดได้ด้วย { notify: false })
+   */
   window.api = async (url, options = {}) => {
+    const { notify = true, ...fetchOptions } = options;
     const token = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
     const response = await fetch(url, {
       credentials: 'same-origin',
-      ...options,
-      headers: { Accept: 'application/json', 'X-CSRF-Token': token, ...(options.headers || {}) },
+      ...fetchOptions,
+      headers: { Accept: 'application/json', 'X-CSRF-Token': token, ...(fetchOptions.headers || {}) },
     });
+    if (notify && !response.ok && window.NotificationService) {
+      window.NotificationService.httpStatus(response.status);
+    }
     return response.json();
   };
 })();

@@ -6,9 +6,9 @@ namespace Modules\CoreAdmin\Controllers;
 
 use Core\Controller;
 use Core\Exceptions\HttpException;
+use Core\Flash;
 use Core\GoogleWorkspace;
 use Core\Response;
-use Core\Session;
 use Modules\CoreAdmin\Services\FileService;
 
 /** ไฟล์/เอกสารกลาง (เก็บบน Google Shared Drive) */
@@ -40,7 +40,7 @@ final class FileController extends Controller
             'visibility' => $visibility,
             'title' => (string) $this->request->input('title', ''),
         ]);
-        Session::flash('success', 'อัปโหลด ' . $row['original_name'] . ' ไปยัง Google Shared Drive เรียบร้อยแล้ว');
+        Flash::success('อัปโหลด ' . $row['original_name'] . ' ไปยัง Google Shared Drive เรียบร้อยแล้ว');
 
         return $this->redirect('/files');
     }
@@ -71,7 +71,7 @@ final class FileController extends Controller
             throw new HttpException(403);
         }
         FileService::delete($file);
-        Session::flash('success', 'ลบไฟล์ ' . $file['original_name'] . ' เรียบร้อยแล้ว');
+        Flash::success('ลบไฟล์ ' . $file['original_name'] . ' เรียบร้อยแล้ว');
 
         return $this->redirect('/files');
     }

@@ -50,7 +50,8 @@ final class Session
             $wasLoggedIn = isset($_SESSION['_uid']);
             self::invalidate();
             if ($wasLoggedIn) {
-                self::flash('warning', 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+                // แสดงผ่าน SweetAlert2 (ระบบแจ้งเตือนกลาง) บนหน้าเข้าสู่ระบบ
+                Flash::warning('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่', 'หมดเวลาใช้งาน');
             }
         }
         $_SESSION['_created'] ??= $now;

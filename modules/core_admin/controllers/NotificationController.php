@@ -7,8 +7,8 @@ namespace Modules\CoreAdmin\Controllers;
 use Core\Auth;
 use Core\Controller;
 use Core\Exceptions\HttpException;
+use Core\Flash;
 use Core\Response;
-use Core\Session;
 use Modules\CoreAdmin\Services\NotificationService;
 
 final class NotificationController extends Controller
@@ -47,7 +47,7 @@ final class NotificationController extends Controller
     public function readAll(): Response
     {
         $count = NotificationService::markAllRead((int) Auth::id());
-        Session::flash('success', $count > 0 ? "ทำเครื่องหมายอ่านแล้ว {$count} รายการ" : 'ไม่มีรายการที่ยังไม่อ่าน');
+        Flash::success($count > 0 ? "ทำเครื่องหมายอ่านแล้ว {$count} รายการ" : 'ไม่มีรายการที่ยังไม่อ่าน');
 
         return $this->redirect('/notifications');
     }
@@ -58,9 +58,9 @@ final class NotificationController extends Controller
         $userId = (int) Auth::id();
         $notification = NotificationService::findOwn((int) $id, $userId) ?? throw new HttpException(404);
         if ($notification['read_at'] === null) {
-            Session::flash('error', 'ลบได้เฉพาะการแจ้งเตือนที่อ่านแล้ว');
+            Flash::error('ลบได้เฉพาะการแจ้งเตือนที่อ่านแล้ว');
         } elseif (NotificationService::deleteRead((int) $notification['id'], $userId)) {
-            Session::flash('success', 'ลบการแจ้งเตือนเรียบร้อยแล้ว');
+            Flash::success('ลบการแจ้งเตือนเรียบร้อยแล้ว');
         }
 
         return $this->redirect($this->backUrl());
@@ -69,7 +69,7 @@ final class NotificationController extends Controller
     public function destroyRead(): Response
     {
         $count = NotificationService::deleteAllRead((int) Auth::id());
-        Session::flash('success', $count > 0 ? "ลบการแจ้งเตือนที่อ่านแล้ว {$count} รายการ" : 'ไม่มีการแจ้งเตือนที่อ่านแล้ว');
+        Flash::success($count > 0 ? "ลบการแจ้งเตือนที่อ่านแล้ว {$count} รายการ" : 'ไม่มีการแจ้งเตือนที่อ่านแล้ว');
 
         return $this->redirect('/notifications');
     }

@@ -8,6 +8,7 @@ use Core\Audit;
 use Core\Auth;
 use Core\Controller;
 use Core\Database;
+use Core\Flash;
 use Core\Password;
 use Core\Response;
 use Core\Session;
@@ -107,7 +108,7 @@ final class ProfileController extends Controller
         } else {
             SignatureService::saveDrawing($userId, (string) $this->request->input('signature', ''));
         }
-        Session::flash('success', 'บันทึกลายเซ็นเรียบร้อยแล้ว');
+        Flash::success('บันทึกลายเซ็นเรียบร้อยแล้ว');
 
         return $this->redirect('/profile#signature');
     }
@@ -115,7 +116,7 @@ final class ProfileController extends Controller
     public function signatureDestroy(): Response
     {
         SignatureService::delete((int) Auth::id());
-        Session::flash('success', 'ลบภาพลายเซ็นแล้ว');
+        Flash::success('ลบภาพลายเซ็นแล้ว');
 
         return $this->redirect('/profile#signature');
     }
@@ -250,7 +251,7 @@ final class ProfileController extends Controller
             'last_name'  => $lastName,
             'email'      => $email,
         ]);
-        Session::flash('success', 'บันทึกข้อมูลโปรไฟล์เรียบร้อยแล้ว');
+        Flash::success('บันทึกข้อมูลโปรไฟล์เรียบร้อยแล้ว');
 
         return $this->redirect('/profile');
     }
@@ -288,7 +289,7 @@ final class ProfileController extends Controller
         Auth::refresh();
 
         Audit::log('profile.password_changed', 'core', 'users', (string) $userId, null, null);
-        Session::flash('success', 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว');
+        Flash::success('เปลี่ยนรหัสผ่านเรียบร้อยแล้ว');
 
         return $this->redirect('/profile');
     }

@@ -24,7 +24,7 @@
               <td class="small"><?= e(date('Y-m-d H:i:s', (int) $s['last_activity'])) ?></td>
               <td class="text-end">
                 <?php if (!$isCurrent && can('core.sessions.manage_all')): ?>
-                  <form method="post" action="<?= e(url('/sessions/' . $s['id'])) ?>" class="d-inline" data-confirm="ต้องการยุติเซสชันนี้?">
+                  <form method="post" action="<?= e(url('/sessions/' . $s['id'])) ?>" class="d-inline" data-confirm-variant="warning" data-confirm="ต้องการยุติเซสชันนี้?">
                     <?= csrf_field() ?>
                     <input type="hidden" name="_method" value="DELETE">
                     <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-power me-1"></i>เตะออก</button>

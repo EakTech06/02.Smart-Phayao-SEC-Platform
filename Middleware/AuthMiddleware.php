@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Middleware;
 
 use Core\Auth;
+use Core\Flash;
 use Core\MiddlewareInterface;
 use Core\Request;
 use Core\Response;
@@ -23,7 +24,9 @@ final class AuthMiddleware implements MiddlewareInterface
         if ($request->method() === 'GET') {
             Session::set('_intended', $request->path());
         }
-        Session::flash('warning', 'กรุณาเข้าสู่ระบบก่อนใช้งาน');
+        if (!Flash::has()) { // เช่น เซสชันหมดอายุแจ้งไว้แล้ว ไม่ต้องแจ้งซ้อน
+            Flash::warning('กรุณาเข้าสู่ระบบก่อนใช้งาน', 'ต้องเข้าสู่ระบบ');
+        }
 
         return Response::redirect('/login');
     }
