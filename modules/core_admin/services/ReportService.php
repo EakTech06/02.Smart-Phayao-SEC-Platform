@@ -273,7 +273,7 @@ final class ReportService
              FROM users u
              LEFT JOIN employees e ON e.id = u.employee_id
              LEFT JOIN user_2fa tf ON tf.user_id = u.id
-             WHERE u.deleted_at IS NULL AND {$in}",
+             WHERE u.deleted_at IS NULL AND {$in} AND NOT " . self::superAdminUserSql('u.id'),
             array_merge([$from . ' 00:00:00', $to . ' 23:59:59'], $params)
         ) ?? [];
 
@@ -345,7 +345,7 @@ final class ReportService
         ];
     }
 
-    // ---------------------------------------------------------------- ปฏิทิน / ไฟล์ / PDPA / การเข้าใช้
+    // ---------------------------------------------------------------- ปฏิทิน / ไฟล์ / การเข้าใช้
 
     /**
      * กิจกรรมในปฏิทินกลางช่วงเวลาที่เลือก (ไม่นับกิจกรรมส่วนตัว)
@@ -398,42 +398,25 @@ final class ReportService
         ];
     }
 
-    /** คำขอ PDPA ทั้งหน่วยงาน (เฉพาะผู้ดูรายงานทั้งหน่วยงาน) */
-    public static function pdpa(string $from, string $to): array
-    {
-        $db = Database::instance();
-        $args = [$from . ' 00:00:00', $to . ' 23:59:59'];
-        $status = array_fill_keys(array_keys(PdpaService::STATUSES), 0);
-        foreach ($db->fetchAll('SELECT status, COUNT(*) AS n FROM pdpa_requests WHERE created_at BETWEEN ? AND ? GROUP BY status', $args) as $r) {
-            $status[$r['status']] = (int) $r['n'];
-        }
-        $type = array_fill_keys(array_keys(PdpaService::TYPES), 0);
-        foreach ($db->fetchAll('SELECT request_type, COUNT(*) AS n FROM pdpa_requests WHERE created_at BETWEEN ? AND ? GROUP BY request_type', $args) as $r) {
-            $type[$r['request_type']] = (int) $r['n'];
-        }
-        $overdue = (int) $db->fetchColumn(
-            "SELECT COUNT(*) FROM pdpa_requests WHERE status IN ('pending','in_progress') AND due_date < CURDATE()"
-        );
-        $late = (int) $db->fetchColumn(
-            "SELECT COUNT(*) FROM pdpa_requests WHERE created_at BETWEEN ? AND ?
-               AND status IN ('completed','rejected') AND DATE(handled_at) > due_date",
-            $args
-        );
-
-        return ['total' => array_sum($status), 'status' => $status, 'type' => $type, 'overdue_open' => $overdue, 'late_closed' => $late];
-    }
-
     /** การเข้าสู่ระบบ (เฉพาะผู้ดูรายงานทั้งหน่วยงาน) */
     public static function logins(string $from, string $to): array
     {
         $row = Database::instance()->fetch(
             'SELECT COALESCE(SUM(success = 1), 0) AS success, COALESCE(SUM(success = 0), 0) AS failed,
                     COUNT(DISTINCT CASE WHEN success = 1 THEN username END) AS users
-             FROM login_attempts WHERE attempted_at BETWEEN ? AND ?',
+             FROM login_attempts la WHERE attempted_at BETWEEN ? AND ?
+               AND NOT EXISTS (SELECT 1 FROM users lu WHERE lu.username = la.username AND ' . self::superAdminUserSql('lu.id') . ')',
             [$from . ' 00:00:00', $to . ' 23:59:59']
         ) ?? [];
 
         return array_map('intval', $row);
+    }
+
+    /** เงื่อนไข SQL: บัญชีนี้เป็นผู้ดูแลระบบสูงสุด (super_admin) — รายงานภาพรวมไม่นับบัญชีเหล่านี้ */
+    private static function superAdminUserSql(string $userIdColumn): string
+    {
+        return "EXISTS (SELECT 1 FROM user_roles sur JOIN roles sr ON sr.id = sur.role_id
+                        WHERE sur.user_id = {$userIdColumn} AND sr.code = 'super_admin')";
     }
 
     // ---------------------------------------------------------------- แดชบอร์ด
@@ -574,7 +557,6 @@ final class ReportService
             'rooms' => self::serviceRooms($period['academic_year_id'], $departmentIds),
             'calendar' => self::calendar($departmentIds, $from, $to),
             'files' => self::files($departmentIds, $from, $to),
-            'pdpa' => $orgWide ? self::pdpa($from, $to) : null,
             'logins' => $orgWide ? self::logins($from, $to) : null,
             'generated_at' => date('Y-m-d H:i:s'),
         ];
@@ -607,10 +589,6 @@ final class ReportService
             ['ไฟล์ที่อัปโหลด', $report['files']['total']],
             ['ขนาดไฟล์รวม (MB)', round($report['files']['bytes'] / 1048576, 2)],
         ];
-        if ($report['pdpa'] !== null) {
-            $summary[] = ['คำขอใช้สิทธิ์ PDPA', $report['pdpa']['total']];
-            $summary[] = ['คำขอ PDPA ค้างเกินกำหนด (ปัจจุบัน)', $report['pdpa']['overdue_open']];
-        }
         if ($report['logins'] !== null) {
             $summary[] = ['เข้าสู่ระบบสำเร็จ (ครั้ง)', $report['logins']['success']];
             $summary[] = ['เข้าสู่ระบบไม่สำเร็จ (ครั้ง)', $report['logins']['failed']];
@@ -652,9 +630,9 @@ final class ReportService
         }
         $affiliation[] = array_merge(['รวมทั้งสิ้น'], $aff['totals'], [$aff['total']]);
 
-        $rooms = [['รหัสห้อง', 'ชื่อห้องบริการ', 'ลักษณะการรับบริการ', 'ห้องเรียน/หน่วยบริการ/สถานที่', 'ระดับชั้น', 'ครูประจำชั้น', 'นักเรียน (คน)']];
-        foreach ($report['rooms']['rooms'] as $r) {
-            $rooms[] = [$r['room_code'], $r['name_th'], $r['service_type_name'] ?? '-', $r['service_location_name'] ?? '-', $r['grade_level'] ?: '-', $r['teacher'] ?: '-', (int) $r['students']];
+        $rooms = [['ที่', 'ชื่อห้องบริการ', 'ครูประจำชั้น', 'จำนวนนักเรียน (คน)']];
+        foreach ($report['rooms']['rooms'] as $i => $r) {
+            $rooms[] = [$i + 1, $r['name_th'], $r['teacher'] ?: '-', (int) $r['students']];
         }
         $rooms[] = [];
         $rooms[] = ['ประเภทการรับบริการ', 'ลักษณะการรับบริการ', 'ห้องเรียน/หน่วยบริการ/สถานที่', 'นักเรียน (คน)', 'ยังไม่ระบุห้อง'];
@@ -670,17 +648,6 @@ final class ReportService
         $activity[] = ['ไฟล์: ฝ่าย/งาน', 'จำนวนไฟล์', 'ขนาด (MB)'];
         foreach ($report['files']['by_department'] as $r) {
             $activity[] = [$r['name'], $r['n'], round($r['bytes'] / 1048576, 2)];
-        }
-        if ($report['pdpa'] !== null) {
-            $activity[] = [];
-            $activity[] = ['PDPA: สถานะ', 'จำนวน'];
-            foreach ($report['pdpa']['status'] as $k => $n) {
-                $activity[] = [PdpaService::STATUSES[$k][0] ?? $k, $n];
-            }
-            $activity[] = ['PDPA: ประเภทคำขอ', 'จำนวน'];
-            foreach ($report['pdpa']['type'] as $k => $n) {
-                $activity[] = [PdpaService::TYPES[$k][0] ?? $k, $n];
-            }
         }
 
         return [

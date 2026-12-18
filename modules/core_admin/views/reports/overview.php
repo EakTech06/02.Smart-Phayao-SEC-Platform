@@ -1,7 +1,6 @@
 <?php
 
 use Modules\CoreAdmin\Services\FileService;
-use Modules\CoreAdmin\Services\PdpaService;
 use Modules\CoreAdmin\Services\PersonnelService;
 use Modules\CoreAdmin\Services\ReportService;
 use Modules\CoreAdmin\Services\UserService;
@@ -99,9 +98,6 @@ $pct = static fn (int $n, int $total): string => $total > 0 ? number_format($n *
             ['ไฟล์ที่อัปโหลด', $report['files']['total'], 'ไฟล์ (' . FileService::humanSize($report['files']['bytes']) . ')'],
             ['เข้าสู่ระบบในช่วงเวลา', $u['logged_in'], 'บัญชี'],
         ];
-        if ($report['pdpa'] !== null) {
-            $summary[] = ['คำขอใช้สิทธิ์ PDPA', $report['pdpa']['total'], 'คำขอ'];
-        }
         if ($report['logins'] !== null) {
             $summary[] = ['เข้าสู่ระบบไม่สำเร็จ', $report['logins']['failed'], 'ครั้ง'];
         }
@@ -238,7 +234,7 @@ $pct = static fn (int $n, int $total): string => $total > 0 ? number_format($n *
           <?php endif; ?>
         </tbody>
       </table>
-      <?php if (!$report['org_wide']): ?><div class="small text-muted">นับเฉพาะบัญชีที่ผูกกับบุคลากรในฝ่ายที่เลือก</div><?php endif; ?>
+      <div class="small text-muted">ไม่นับบัญชีผู้ดูแลระบบสูงสุด<?= $report['org_wide'] ? '' : ' · นับเฉพาะบัญชีที่ผูกกับบุคลากรในฝ่ายที่เลือก' ?></div>
     </section>
 
     <!-- 5. ห้องบริการ -->
@@ -248,14 +244,12 @@ $pct = static fn (int $n, int $total): string => $total > 0 ? number_format($n *
         <p class="text-muted mb-0"><?= $report['rooms']['year'] ? 'ไม่มีข้อมูลห้องบริการในปีการศึกษานี้' : 'ช่วงเวลาที่เลือกไม่ตรงกับปีการศึกษาใด' ?></p>
       <?php else: ?>
         <table class="table table-sm table-bordered align-middle mb-1">
-          <thead class="table-light"><tr><th style="width: 7rem">รหัสห้อง</th><th>ชื่อห้องบริการ</th><th>ลักษณะ › สถานที่</th><th>ระดับชั้น</th><th>ครูประจำชั้น</th><th class="text-end">นักเรียน</th></tr></thead>
+          <thead class="table-light"><tr><th class="text-center" style="width: 4rem">ที่</th><th>ชื่อห้องบริการ</th><th>ครูประจำชั้น</th><th class="text-end">จำนวนนักเรียน</th></tr></thead>
           <tbody>
-            <?php foreach ($report['rooms']['rooms'] as $r): ?>
+            <?php foreach ($report['rooms']['rooms'] as $i => $r): ?>
               <tr>
-                <td class="font-monospace"><?= e($r['room_code']) ?></td>
+                <td class="text-center"><?= $i + 1 ?></td>
                 <td><?= e($r['name_th']) ?></td>
-                <td class="small"><?= e($r['service_type_name'] ?? '-') ?><?= $r['service_location_name'] ? ' › ' . e($r['service_location_name']) : '' ?></td>
-                <td><?= e($r['grade_level'] ?: '-') ?></td>
                 <td><?= e($r['teacher'] ?: '-') ?><?= $r['teacher'] && $r['teacher_status'] !== 'active' ? ' <span class="badge text-bg-warning">ไม่ได้ปฏิบัติงานแล้ว</span>' : '' ?></td>
                 <td class="text-end"><?= (int) $r['students'] ?></td>
               </tr>
@@ -314,39 +308,6 @@ $pct = static fn (int $n, int $total): string => $total > 0 ? number_format($n *
       </div>
     </section>
 
-    <?php if ($report['pdpa'] !== null): ?>
-      <!-- 7. PDPA -->
-      <section class="report-section mb-2">
-        <h3 class="h6 fw-semibold border-bottom pb-1">7. คำขอใช้สิทธิ์ของเจ้าของข้อมูลส่วนบุคคล (PDPA)</h3>
-        <div class="row g-3">
-          <div class="col-12 col-md-5">
-            <table class="table table-sm table-bordered mb-0">
-              <thead class="table-light"><tr><th>สถานะ</th><th class="text-end">จำนวน</th></tr></thead>
-              <tbody>
-                <?php foreach ($report['pdpa']['status'] as $k => $n): ?>
-                  <tr><td><?= e(PdpaService::STATUSES[$k][0] ?? $k) ?></td><td class="text-end"><?= e($n) ?></td></tr>
-                <?php endforeach; ?>
-              </tbody>
-              <tfoot class="table-light fw-semibold"><tr><td>รวม</td><td class="text-end"><?= e($report['pdpa']['total']) ?></td></tr></tfoot>
-            </table>
-          </div>
-          <div class="col-12 col-md-7">
-            <table class="table table-sm table-bordered mb-2">
-              <thead class="table-light"><tr><th>ประเภทคำขอ</th><th class="text-end">จำนวน</th></tr></thead>
-              <tbody>
-                <?php foreach ($report['pdpa']['type'] as $k => $n): ?>
-                  <tr><td><?= e(PdpaService::TYPES[$k][0] ?? $k) ?></td><td class="text-end"><?= e($n) ?></td></tr>
-                <?php endforeach; ?>
-              </tbody>
-            </table>
-            <div class="small <?= $report['pdpa']['overdue_open'] > 0 ? 'text-danger fw-semibold' : 'text-muted' ?>">
-              คำขอที่ยังไม่ปิดและเกินกำหนด <?= PdpaService::DUE_DAYS ?> วัน (ณ ปัจจุบัน): <?= e($report['pdpa']['overdue_open']) ?> รายการ
-              · ปิดล่าช้ากว่ากำหนดในช่วงเวลานี้: <?= e($report['pdpa']['late_closed']) ?> รายการ
-            </div>
-          </div>
-        </div>
-      </section>
-    <?php endif; ?>
   </div>
 </div>
 
