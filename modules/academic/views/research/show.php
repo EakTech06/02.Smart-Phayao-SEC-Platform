@@ -292,6 +292,7 @@ $uploadSubmit = match ($status) {
   </div>
 
   <div class="col-12 col-xl-5">
+    <?= Core\View::render('academic::research/_publication_card', ['pubDoc' => 'research', 'pubDocId' => $id, 'pubOwner' => $isOwner, 'pubFinal' => $status === 'approved'], null) ?>
     <?php if ($canAssign && !in_array($status, ['draft', 'cancelled', 'failed', 'approved'], true)): ?>
       <form method="post" action="<?= e(url($base . '/assign')) ?>" class="card shadow-sm mb-3<?= $work['reviewer_user_id'] === null ? ' border-warning' : '' ?>">
         <?= csrf_field() ?>

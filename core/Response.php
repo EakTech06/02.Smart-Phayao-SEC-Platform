@@ -93,6 +93,18 @@ final class Response
         echo $this->body;
     }
 
+    /** CSP มาตรฐานของระบบ · $extra เพิ่ม directive เฉพาะหน้า เช่น "frame-src https://www.youtube-nocookie.com" */
+    public static function contentSecurityPolicy(string $extra = ''): string
+    {
+        return "default-src 'self'; "
+            . "script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+            . "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+            . "font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; "
+            . "img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; "
+            . "form-action 'self'; base-uri 'self'"
+            . ($extra !== '' ? '; ' . $extra : '');
+    }
+
     private static function securityHeaders(): array
     {
         $headers = [
@@ -101,12 +113,7 @@ final class Response
             'Referrer-Policy' => 'strict-origin-when-cross-origin',
             'Permissions-Policy' => 'camera=(), microphone=(), geolocation=()',
             'Cache-Control' => 'no-store, no-cache, must-revalidate, private',
-            'Content-Security-Policy' => "default-src 'self'; "
-                . "script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
-                . "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
-                . "font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; "
-                . "img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; "
-                . "form-action 'self'; base-uri 'self'",
+            'Content-Security-Policy' => self::contentSecurityPolicy(),
         ];
         if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
             $headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';

@@ -1,5 +1,6 @@
 <?php
 
+use Modules\Academic\Services\PublicationLookup;
 use Modules\Academic\Services\ResearchLookup;
 
 /** @var array $types */
@@ -31,6 +32,14 @@ $firstError = $errs !== [] ? (string) (array_values($errs)[0][0] ?? '') : '';
                   <label class="visually-hidden" for="t-name-<?= (int) $t['id'] ?>">ชื่อประเภท</label>
                   <input type="text" id="t-name-<?= (int) $t['id'] ?>" name="name" maxlength="150" required class="form-control form-control-sm" value="<?= e($t['name']) ?>">
                 </div>
+                <?php if ($kind === 'research'): ?>
+                <div class="col-8 col-md-3">
+                  <label class="visually-hidden" for="t-cat-<?= (int) $t['id'] ?>">หมวดบนหน้าสาธารณะ</label>
+                  <select id="t-cat-<?= (int) $t['id'] ?>" name="public_category" class="form-select form-select-sm" title="หมวดบนหน้าสาธารณะ">
+                    <?php foreach (PublicationLookup::RESEARCH_CATEGORIES as $c): ?><option value="<?= e($c) ?>"<?= $t['public_category'] === $c ? ' selected' : '' ?>><?= e(PublicationLookup::CATEGORIES[$c]) ?></option><?php endforeach; ?>
+                  </select>
+                </div>
+                <?php endif; ?>
                 <div class="col-4 col-md-2">
                   <label class="visually-hidden" for="t-sort-<?= (int) $t['id'] ?>">ลำดับ</label>
                   <input type="number" id="t-sort-<?= (int) $t['id'] ?>" name="sort_order" min="0" max="999" class="form-control form-control-sm" value="<?= (int) $t['sort_order'] ?>" title="ลำดับ">
@@ -50,9 +59,14 @@ $firstError = $errs !== [] ? (string) (array_values($errs)[0][0] ?? '') : '';
           <div class="input-group input-group-sm">
             <input type="text" id="t-new-<?= e($kind) ?>" name="name" maxlength="150" required class="form-control" placeholder="ชื่อประเภทใหม่">
             <input type="number" name="sort_order" min="0" max="999" class="form-control" style="max-width: 6rem" value="<?= count($types[$kind]) + 1 ?>" aria-label="ลำดับ">
+            <?php if ($kind === 'research'): ?>
+              <select name="public_category" class="form-select" style="max-width: 11rem" aria-label="หมวดบนหน้าสาธารณะ">
+                <?php foreach (PublicationLookup::RESEARCH_CATEGORIES as $c): ?><option value="<?= e($c) ?>"><?= e(PublicationLookup::CATEGORIES[$c]) ?></option><?php endforeach; ?>
+              </select>
+            <?php endif; ?>
             <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>เพิ่ม</button>
           </div>
-          <div class="form-text">ปิดใช้งานแทนการลบ งานเดิมที่ใช้ประเภทนั้นยังแสดงตามเดิม</div>
+          <div class="form-text">ปิดใช้งานแทนการลบ งานเดิมที่ใช้ประเภทนั้นยังแสดงตามเดิม<?= $kind === 'research' ? ' · หมวดใช้เป็นตัวกรองประเภทบนหน้าเผยแพร่สาธารณะ' : '' ?></div>
         </form>
       </div>
     </div>

@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Core\Router;
 use Modules\Academic\Controllers\EnrollmentPromotionController;
 use Modules\Academic\Controllers\InnovationController;
+use Modules\Academic\Controllers\PublicationController;
+use Modules\Academic\Controllers\PublicResearchController;
 use Modules\Academic\Controllers\ResearchController;
 use Modules\Academic\Controllers\ResearchSettingsController;
 use Modules\Academic\Controllers\SigningController;
@@ -12,6 +14,7 @@ use Modules\Academic\Controllers\StudentController;
 use Modules\Academic\Controllers\StudentImportController;
 use Modules\Academic\Controllers\StudentReportController;
 use Modules\Academic\Controllers\VerifyController;
+use Modules\Academic\Services\PublicationLookup;
 use Modules\Academic\Services\ResearchLookup;
 use Modules\Academic\Services\SigningLookup;
 use Modules\Academic\Services\StudentLookup;
@@ -151,6 +154,39 @@ $router->group(['middleware' => ['auth', 'password.fresh']], static function (Ro
     $r->post($doc . '/revoke', [SigningController::class, 'revoke'], ['csrf', $researchManage]);
     $r->get($doc . '/signed/{sid:\d+}', [SigningController::class, 'signed'], [$researchWorks]);
 });
+
+// เผยแพร่ผลงานสู่สาธารณะ: ผู้จัดทำกรอกข้อมูล/ขออนุมัติ · ผู้มีสิทธิ์ academic.research.publish อนุมัติ (ตรวจเจ้าของงานใน PublicationService::context)
+$publish = 'perm:' . ResearchLookup::PERM_SUBMIT . ',' . PublicationLookup::PERM_PUBLISH;
+$router->group(['middleware' => ['auth', 'password.fresh']], static function (Router $r) use ($publish): void {
+    $r->get('/academic/research/publications', [PublicationController::class, 'index'], [$publish]);
+    $r->get('/academic/research/messages', [PublicationController::class, 'messages'], [$publish]);
+    $r->delete('/academic/research/messages/{mid:\d+}', [PublicationController::class, 'messageDestroy'], ['csrf', $publish]);
+    $p = '/academic/research/publish/{doc:research|innovation}/{id:\d+}';
+    $r->get($p, [PublicationController::class, 'edit'], [$publish]);
+    $r->post($p, [PublicationController::class, 'save'], ['csrf', $publish]);
+    $r->post($p . '/cancel', [PublicationController::class, 'cancel'], ['csrf', $publish]);
+    $r->post($p . '/decide', [PublicationController::class, 'decide'], ['csrf', $publish]);
+    $r->post($p . '/featured', [PublicationController::class, 'featured'], ['csrf', 'perm:' . PublicationLookup::PERM_PUBLISH]);
+    $r->post($p . '/media', [PublicationController::class, 'mediaStore'], ['csrf', $publish]);
+    $r->delete($p . '/media/{mid:\d+}', [PublicationController::class, 'mediaDestroy'], ['csrf', $publish]);
+    $r->get($p . '/media/{mid:\d+}', [PublicationController::class, 'media'], [$publish]);
+    $r->get($p . '/file/{what:cover|pdf|manual|report}', [PublicationController::class, 'file'], [$publish]);
+});
+
+// คลังงานวิจัยและนวัตกรรม (สาธารณะ ไม่ต้องเข้าสู่ระบบ): แสดงเฉพาะผลงานที่อนุมัติเผยแพร่และงานต้นทางยังผ่านการตรวจ
+$router->get('/research', [PublicResearchController::class, 'index']);
+$router->get('/research/stats', [PublicResearchController::class, 'stats']);
+$router->get('/research/{id:\d+}', [PublicResearchController::class, 'show']);
+$router->post('/research/{id:\d+}/contact', [PublicResearchController::class, 'contact'], ['csrf']);
+$router->get('/research/{id:\d+}/pdf', [PublicResearchController::class, 'pdf']);
+$router->get('/research/{id:\d+}/download', [PublicResearchController::class, 'download']);
+$router->get('/research/{id:\d+}/pdf/{f:manual|report}', [PublicResearchController::class, 'pdf']);
+$router->get('/research/{id:\d+}/download/{f:manual|report}', [PublicResearchController::class, 'download']);
+$router->get('/research/{id:\d+}/cover', [PublicResearchController::class, 'cover']);
+$router->get('/research/{id:\d+}/media/{mid:\d+}', [PublicResearchController::class, 'media']);
+$router->get('/research/{id:\d+}/qr', [PublicResearchController::class, 'qr']);
+$router->get('/sitemap.xml', [PublicResearchController::class, 'sitemap']);
+$router->get('/robots.txt', [PublicResearchController::class, 'robots']);
 
 // ตรวจสอบเอกสารที่ลงนามครบจาก QR Code (สาธารณะ ไม่ต้องเข้าสู่ระบบ แสดงเฉพาะข้อมูลยืนยันเอกสาร)
 // (รูปแบบเส้นทางใส่ {n} ไม่ได้: ตรวจความยาว 32 ตัวใน SigningService::findByToken)

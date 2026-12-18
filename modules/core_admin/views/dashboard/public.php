@@ -10,6 +10,7 @@ use Modules\CoreAdmin\Services\ReportService;
 /** @var array $departments */
 /** @var array $typeTotals */
 /** @var array $chart */
+/** @var array|null $research ผลงานเด่น + สถิติ (คลังงานวิจัย: เฉพาะที่อนุมัติเผยแพร่) */
 
 $personnelTotal = array_sum($typeTotals);
 $orgName = (string) Core\Setting::get('org.name', config('app.org'));
@@ -45,6 +46,35 @@ $typeColor = static fn (string $type): string => 'var(--chart-' . ((array_search
     <div class="col-6 col-lg-3"><?= $tile($icon, $tone, (int) $value, $label, $i) ?></div>
   <?php endforeach; ?>
 </div>
+
+<?php if (!empty($research) && $research['stats']['total'] > 0): ?>
+<section class="card mb-3 rise-in" aria-labelledby="h-research-home">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2">
+    <h2 class="h6 mb-0" id="h-research-home"><i class="bi bi-journal-richtext me-1" aria-hidden="true"></i>คลังงานวิจัยและนวัตกรรม</h2>
+    <a href="<?= e(url('/research')) ?>" class="btn btn-sm btn-primary ms-auto">ดูผลงานทั้งหมด <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+  </div>
+  <div class="card-body">
+    <ul class="list-inline small mb-3">
+      <li class="list-inline-item me-3"><strong><?= number_format($research['stats']['total']) ?></strong> ผลงานที่เผยแพร่</li>
+      <?php foreach (Modules\Academic\Services\PublicationLookup::CATEGORIES as $k => $label): ?>
+        <li class="list-inline-item me-3"><a href="<?= e(url('/research?category=' . $k)) ?>"><?= e($label) ?></a> <strong><?= number_format((int) ($research['stats']['by_category'][$k] ?? 0)) ?></strong></li>
+      <?php endforeach; ?>
+      <li class="list-inline-item"><a href="<?= e(url('/research/stats')) ?>">สถิติตามปีการศึกษา</a></li>
+    </ul>
+    <?php if ($research['featured'] !== []): ?>
+      <h3 class="h6"><i class="bi bi-trophy me-1 text-warning" aria-hidden="true"></i>ผลงานเด่นและผลงานที่ได้รับรางวัล</h3>
+      <div class="row g-3">
+        <?php foreach ($research['featured'] as $item): ?>
+          <div class="col-12 col-sm-6 col-xl-4">
+            <?= Core\View::render('academic::public/_card', ['item' => $item, 'headingTag' => 'h4'], null) ?>
+            <?php if ($item['award_text']): ?><p class="small mt-1 mb-0"><i class="bi bi-trophy-fill text-warning me-1" aria-hidden="true"></i><?= e($item['award_text']) ?></p><?php endif; ?>
+          </div>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
+  </div>
+</section>
+<?php endif; ?>
 
 <script type="application/json" id="dashboard-data"><?= json_encode($chart, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 

@@ -121,6 +121,7 @@ final class ResearchSettingsController extends Controller
     {
         $v = $this->validate(['name' => 'required|max:150', 'sort_order' => 'nullable|integer'], ['name' => 'ชื่อประเภท', 'sort_order' => 'ลำดับ']);
         $v['is_active'] = $this->request->input('is_active') === '1';
+        $v['public_category'] = (string) $this->request->input('public_category', '');
 
         return $v;
     }

@@ -53,6 +53,9 @@ $json = static fn (mixed $v): string => json_encode($v, JSON_UNESCAPED_UNICODE |
     <?php if ($canListAll || can(ResearchLookup::PERM_MANAGE)): ?>
       <a href="<?= e(url('/academic/research/report?' . http_build_query(array_filter($filters, static fn ($v): bool => $v !== '' && $v !== 0) + ['year_id' => $filters['year_id']]))) ?>" class="btn btn-outline-success"><i class="bi bi-file-earmark-bar-graph me-1"></i>รายงาน</a>
     <?php endif; ?>
+    <?php if (can('academic.research.publish') || can(ResearchLookup::PERM_SUBMIT)): ?>
+      <a href="<?= e(url('/academic/research/publications' . (can('academic.research.publish') ? '' : '?view=mine'))) ?>" class="btn btn-outline-success" title="เผยแพร่ผลงานสู่สาธารณะ"><i class="bi bi-globe2 me-1"></i>เผยแพร่สู่สาธารณะ</a>
+    <?php endif; ?>
     <?php if (can(ResearchLookup::PERM_MANAGE)): ?>
       <a href="<?= e(url('/academic/research/settings')) ?>" class="btn btn-outline-secondary" title="ประเภทงานวิจัย/สื่อ รอบการส่ง และกำหนดส่งรายงาน"><i class="bi bi-gear me-1"></i>ตั้งค่า</a>
     <?php endif; ?>

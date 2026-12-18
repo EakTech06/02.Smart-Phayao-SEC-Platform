@@ -316,12 +316,13 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'academic.research
 INSERT IGNORE INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'academic.research.sign_4' WHERE r.code = 'academic_deputy';
 
-INSERT INTO research_types (kind, name, sort_order) VALUES
-('research', 'การวิจัยเชิงปฏิบัติการในชั้นเรียน (Classroom Action Research)', 1),
-('research', 'วิจัยและพัฒนา (R&D)', 2),
-('innovation', 'สิ่งประดิษฐ์', 1),
-('innovation', 'ICT', 2),
-('innovation', 'ภูมิปัญญาท้องถิ่น', 3)
+INSERT INTO research_types (kind, public_category, name, sort_order) VALUES
+('research', 'classroom', 'การวิจัยเชิงปฏิบัติการในชั้นเรียน (Classroom Action Research)', 1),
+('research', 'research', 'วิจัยและพัฒนา (R&D)', 2),
+('research', 'best_practice', 'Best Practice (แนวปฏิบัติที่เป็นเลิศ)', 3),
+('innovation', 'innovation', 'สิ่งประดิษฐ์', 1),
+('innovation', 'innovation', 'ICT', 2),
+('innovation', 'innovation', 'ภูมิปัญญาท้องถิ่น', 3)
 ON DUPLICATE KEY UPDATE sort_order = sort_order;
 
 -- สื่อนวัตกรรม: กำหนดส่งรายงานการใช้สื่อ (วันหลังวันสิ้นสุดการใช้สื่อตามแผน) ผู้ดูแลแก้ไขได้ในหน้าตั้งค่างานวิจัย/นวัตกรรม
@@ -501,3 +502,11 @@ FROM (
   UNION ALL SELECT 'HOME', 'HOME_2', 'เครือข่ายให้บริการที่บ้าน 2', 2
   UNION ALL SELECT 'HOSPITAL', 'HOSP_PHAYAO', 'โรงพยาบาลพะเยา', 1
 ) v JOIN service_types t ON t.code = v.type;
+
+-- เผยแพร่งานวิจัยสู่สาธารณะ: ผู้อนุมัติเผยแพร่
+INSERT INTO permissions (code, module, resource, action, scope, description) VALUES
+('academic.research.publish', 'academic', 'research', 'publish', 'all', 'อนุมัติ/ไม่อนุมัติ/ถอนการเผยแพร่งานวิจัยและสื่อนวัตกรรมสู่สาธารณะ และกำหนดผลงานเด่น')
+ON DUPLICATE KEY UPDATE description = VALUES(description);
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'academic.research.publish'
+WHERE r.code IN ('super_admin', 'admin');

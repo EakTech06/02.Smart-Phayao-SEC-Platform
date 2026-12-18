@@ -286,6 +286,7 @@ $reached = match (true) {
   </div>
 
   <div class="col-12 col-xl-5">
+    <?= Core\View::render('academic::research/_publication_card', ['pubDoc' => 'innovation', 'pubDocId' => (int) $media['id'], 'pubOwner' => $isOwner, 'pubFinal' => $media['status'] === 'completed'], null) ?>
     <?php if ($reviewOptions !== []): ?>
       <form method="post" action="<?= e(url($base . '/review')) ?>" class="card shadow-sm mb-3 border-primary">
         <?= csrf_field() ?>

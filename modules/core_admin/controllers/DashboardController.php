@@ -57,6 +57,16 @@ final class DashboardController extends Controller
             'departments' => $departments,
             'typeTotals' => $typeTotals,
             'chart' => $chart,
+            // คลังงานวิจัยและนวัตกรรม: ผลงานเด่น/ได้รับรางวัล + สถิติ (เฉพาะผลงานที่อนุมัติเผยแพร่)
+            'research' => in_array('academic', (array) config('app.modules', []), true) ? [
+                'featured' => \Modules\Academic\Services\PublicResearchService::featured(6),
+                'stats' => \Modules\Academic\Services\PublicResearchService::stats(),
+            ] : null,
+            'meta' => [
+                'description' => app_name() . ' · ' . (string) \Core\Setting::get('org.name', config('app.org')) . ' ข้อมูลสรุปบุคลากร นักเรียน หน่วยบริการ และคลังงานวิจัยและนวัตกรรมด้านการศึกษาพิเศษ',
+                'canonical' => \Modules\Academic\Services\PublicResearchService::absoluteUrl('/'),
+                'robots' => 'index, follow',
+            ],
         ], 'public_layout');
     }
 

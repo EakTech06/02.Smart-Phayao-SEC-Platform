@@ -25,6 +25,9 @@ final class ResearchSettingsService
             throw new ValidationException(['name' => ['มีประเภทชื่อนี้แล้ว']]);
         }
         $row = ['name' => $name, 'sort_order' => (int) ($data['sort_order'] ?? 0), 'is_active' => !empty($data['is_active']) ? 1 : 0];
+        // หมวดหมู่บนหน้าสาธารณะ: สื่อนวัตกรรม = นวัตกรรมเสมอ / งานวิจัย = งานวิจัย วิจัยในชั้นเรียน หรือ Best Practice
+        $category = (string) ($data['public_category'] ?? '');
+        $row['public_category'] = $kind === 'innovation' ? 'innovation' : (in_array($category, PublicationLookup::RESEARCH_CATEGORIES, true) ? $category : 'research');
         if ($id === null) {
             $id = $db->insert('research_types', $row + ['kind' => $kind]);
             Audit::log('research.type_created', 'academic', 'research_types', $id, null, $row + ['kind' => $kind]);

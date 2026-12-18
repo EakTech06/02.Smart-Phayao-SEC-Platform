@@ -1,0 +1,68 @@
+/* หน้าสาธารณะ: คลังงานวิจัยและนวัตกรรม + การเข้าถึง (ขนาดตัวอักษร, โฟกัส, ลิงก์ข้ามเนื้อหา) */
+
+/* ขนาดตัวอักษร (Bootstrap ใช้ rem ทั้งหมด จึงขยายตามทั้งหน้า) */
+html[data-font-scale="115"] { font-size: 115%; }
+html[data-font-scale="130"] { font-size: 130%; }
+
+.skip-link {
+  position: absolute; top: .5rem; left: .5rem; z-index: 2000;
+  padding: .5rem 1rem; border-radius: .5rem;
+  background: var(--bs-body-bg); color: var(--bs-body-color);
+  border: 2px solid var(--bs-primary); font-weight: 600;
+}
+.public-content a:focus-visible, .public-content button:focus-visible, .public-topbar a:focus-visible, .public-topbar button:focus-visible,
+.public-content .form-control:focus-visible, .public-content .form-select:focus-visible {
+  outline: 3px solid var(--bs-primary); outline-offset: 2px; box-shadow: none;
+}
+.font-scale .topbar-btn { width: auto; min-width: 2.25rem; padding: 0 .45rem; font-weight: 600; }
+.font-scale .topbar-btn sup { font-size: .65em; top: -.6em; }
+.font-scale .topbar-btn:disabled { opacity: .45; }
+.font-scale .topbar-btn[aria-pressed="true"] { color: var(--bs-primary); }
+
+/* การ์ดผลงาน */
+.research-card { transition: transform .15s ease, box-shadow .15s ease; }
+.research-card:hover, .research-card:focus-within { transform: translateY(-2px); box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .12); }
+.research-cover {
+  aspect-ratio: 16 / 9; width: 100%; object-fit: cover; display: block;
+  background: var(--bs-tertiary-bg); border-top-left-radius: inherit; border-top-right-radius: inherit;
+}
+.research-cover-placeholder {
+  aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, rgba(var(--bs-primary-rgb), .18), rgba(var(--bs-primary-rgb), .04));
+  color: var(--bs-primary); font-size: 2.5rem;
+  border-top-left-radius: inherit; border-top-right-radius: inherit;
+}
+.research-card .stretched-link:focus-visible::after { outline: 3px solid var(--bs-primary); outline-offset: -3px; border-radius: inherit; }
+.research-card-title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.research-excerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* หน้ารายละเอียด */
+.research-prose { line-height: 1.85; white-space: pre-line; }
+.research-prose-en { line-height: 1.7; white-space: pre-line; }
+.research-hero-cover { max-height: 360px; width: 100%; object-fit: cover; border-radius: .75rem; }
+.citation-box { font-family: inherit; background: var(--bs-tertiary-bg); border-left: 4px solid var(--bs-primary); border-radius: .5rem; padding: .75rem 1rem; word-break: break-word; }
+.research-qr svg { width: 160px; height: 160px; background: #fff; padding: 6px; border-radius: .5rem; }
+.research-gallery figure img { aspect-ratio: 4 / 3; object-fit: cover; width: 100%; height: auto; border-radius: .5rem; }
+.ratio-video { border-radius: .75rem; overflow: hidden; }
+.licence-badge { font-weight: 600; }
+
+/* สถิติ */
+.stat-bar { height: .75rem; border-radius: 1rem; background: var(--bs-tertiary-bg); overflow: hidden; }
+.stat-bar > span { display: block; height: 100%; background: var(--bs-primary); border-radius: 1rem; }
+
+/* ฟอร์มกันสแปม: ช่องล่อบอต ซ่อนจากผู้ใช้และโปรแกรมอ่านหน้าจอ */
+.hp-field { position: absolute !important; left: -10000px !important; width: 1px; height: 1px; overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .research-card, .research-card:hover { transition: none; transform: none; }
+}
+@media print {
+  .public-topbar, .share-tools, .research-qr-actions, .contact-card, .skip-link { display: none !important; }
+}
+
+/* การ์ดสรุปจำนวนผลงานหน้าคลัง: มือถือแสดง 3 ช่องในแถวเดียว ไอคอน/ตัวเลขเล็กลง */
+@media (max-width: 767.98px) {
+  .research-stat .icon-3d { width: 2.25rem; height: 2.25rem; font-size: 1rem; border-radius: .65rem; }
+  .research-stat .stat-value { font-size: 1.25rem; }
+  .research-stat .stat-label { font-size: .72rem; }
+}

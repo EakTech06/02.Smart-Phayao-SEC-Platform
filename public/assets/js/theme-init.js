@@ -14,4 +14,7 @@
   root.setAttribute('data-bs-theme', theme === 'dark' ? 'dark' : 'light'); // ค่าเริ่มต้น: โหมดสว่าง
   root.setAttribute('data-palette', PALETTES.indexOf(palette) >= 0 ? palette : 'cyber');
   root.setAttribute('data-sidebar', get('ui.sidebar') === 'mini' ? 'mini' : 'full');
+  // ขนาดตัวอักษร (หน้าสาธารณะ): ui.fontscale = 100 | 115 | 130
+  var scale = get('ui.fontscale');
+  if (scale === '115' || scale === '130') { root.setAttribute('data-font-scale', scale); }
 })();
