@@ -28,6 +28,7 @@ final class SettingController extends Controller
         $this->authorize('core.settings.manage');
         $inputs = (array) $this->request->input('settings', []);
         $inputs = self::validateBranding($inputs);
+        $inputs = self::validateAcademicYearDates($inputs);
         unset($inputs[self::LOGO_KEY]); // โลโก้เปลี่ยนได้ผ่านการอัปโหลด/ลบเท่านั้น
         $logo = $this->processLogo(); // null = ไม่เปลี่ยน, '' = ลบ, ชื่อไฟล์ = อัปโหลดใหม่
         $oldLogo = basename((string) \Core\Setting::get(self::LOGO_KEY, ''));
@@ -42,6 +43,14 @@ final class SettingController extends Controller
                     'settings', 
                     ['setting_value' => is_scalar($val) ? (string) $val : ''], 
                     ['setting_key' => $key]
+                );
+            }
+            // วันที่ปีการศึกษาในตั้งค่าคือวันที่ของปีการศึกษาปัจจุบัน: อัปเดต academic_years ให้ตรงกัน
+            if (isset($inputs[self::AY_START_KEY], $inputs[self::AY_END_KEY])) {
+                $db->update(
+                    'academic_years',
+                    ['start_date' => $inputs[self::AY_START_KEY], 'end_date' => $inputs[self::AY_END_KEY]],
+                    ['is_current' => 1]
                 );
             }
         });
@@ -127,6 +136,47 @@ final class SettingController extends Controller
                 $errors[$field][] = "{$label} ต้องไม่เกิน {$max} ตัวอักษร";
             }
             $inputs[$key] = $value;
+        }
+        if ($errors !== []) {
+            throw new \Core\Exceptions\ValidationException($errors);
+        }
+
+        return $inputs;
+    }
+
+    public const AY_START_KEY = 'academic_year.start_date';
+    public const AY_END_KEY = 'academic_year.end_date';
+    /** ช่องที่แสดงเป็นตัวเลือกวันที่ (Y-m-d) */
+    public const DATE_KEYS = [self::AY_START_KEY, self::AY_END_KEY];
+
+    /** วันที่เริ่มต้น/สิ้นสุดปีการศึกษา: ต้องกรอกทั้งคู่ เป็นวันที่จริง วันสิ้นสุดหลังวันเริ่มต้น และช่วงไม่เกิน 1 ปี */
+    private static function validateAcademicYearDates(array $inputs): array
+    {
+        if (!array_key_exists(self::AY_START_KEY, $inputs) && !array_key_exists(self::AY_END_KEY, $inputs)) {
+            return $inputs;
+        }
+        $errors = [];
+        $dates = [];
+        foreach ([self::AY_START_KEY => 'วันที่เริ่มต้นปีการศึกษา', self::AY_END_KEY => 'วันที่สิ้นสุดปีการศึกษา'] as $key => $label) {
+            $value = trim(is_scalar($inputs[$key] ?? null) ? (string) $inputs[$key] : '');
+            $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            if ($value === '') {
+                $errors['settings.' . $key][] = "กรุณาเลือก{$label}";
+            } elseif ($d === false || $d->format('Y-m-d') !== $value) {
+                $errors['settings.' . $key][] = "{$label}ไม่ถูกต้อง";
+            } else {
+                $dates[$key] = $d;
+            }
+            $inputs[$key] = $value;
+        }
+        if (count($dates) === 2) {
+            $start = $dates[self::AY_START_KEY];
+            $end = $dates[self::AY_END_KEY];
+            if ($end <= $start) {
+                $errors['settings.' . self::AY_END_KEY][] = 'วันที่สิ้นสุดต้องอยู่หลังวันที่เริ่มต้นปีการศึกษา';
+            } elseif ($end > $start->modify('+1 year')) {
+                $errors['settings.' . self::AY_END_KEY][] = 'ช่วงปีการศึกษาต้องไม่เกิน 1 ปี';
+            }
         }
         if ($errors !== []) {
             throw new \Core\Exceptions\ValidationException($errors);

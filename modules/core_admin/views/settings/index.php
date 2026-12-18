@@ -141,6 +141,24 @@ foreach ($settings as $s) {
               $settingDesc = $item['description'] ?? $settingKey;
               $settingVal = $item['setting_value'] ?? ($item['value'] ?? '');
             ?>
+            <?php if (in_array($settingKey, SettingController::DATE_KEYS, true)): ?>
+              <?php
+                $field = 'settings.' . $settingKey; $err = error_for($field); $id = 'set-' . str_replace('.', '-', $settingKey);
+                $dateVal = is_scalar($oldSettings[$settingKey] ?? null) ? (string) $oldSettings[$settingKey] : (string) $settingVal;
+                $currentAy ??= (string) Core\Database::instance()->fetchColumn('SELECT name FROM academic_years WHERE is_current = 1 LIMIT 1');
+              ?>
+              <div class="col-12 col-md-6">
+                <label class="form-label fw-semibold small" for="<?= e($id) ?>"><?= e($settingDesc) ?> <span class="text-danger">*</span></label>
+                <input type="date" id="<?= e($id) ?>" name="settings[<?= e($settingKey) ?>]" value="<?= e($dateVal) ?>" required
+                       class="form-control<?= $err ? ' is-invalid' : '' ?>" aria-describedby="<?= e($id) ?>-hint">
+                <?php if ($err): ?><div class="invalid-feedback"><?= e($err) ?></div><?php endif; ?>
+                <div class="form-text" id="<?= e($id) ?>-hint">
+                  <?= $dateVal !== '' ? e(thai_date($dateVal, false, true)) . ' · ' : '' ?>ใช้กับ<?= $currentAy !== '' ? e($currentAy) . ' (ปีการศึกษาปัจจุบัน)' : 'ปีการศึกษาปัจจุบัน' ?>
+                  <span class="font-monospace d-block" style="font-size: 0.75rem;">Key: <?= e($settingKey) ?></span>
+                </div>
+              </div>
+              <?php continue; ?>
+            <?php endif; ?>
             <div class="col-12 col-md-6">
               <label class="form-label fw-semibold small"><?= e($settingDesc) ?></label>
               <input type="text" name="settings[<?= e($settingKey) ?>]" value="<?= e($settingVal) ?>" class="form-control">
