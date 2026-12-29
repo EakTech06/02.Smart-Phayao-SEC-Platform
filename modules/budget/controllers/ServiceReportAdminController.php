@@ -34,6 +34,7 @@ final class ServiceReportAdminController extends Controller
             'asOf' => $resolved['as_of'] ?? null,
             'canManageAssignments' => $manage,
             'canManagePeriods' => ServiceReportLookup::canManagePeriods(),
+            'canManageReports' => ServiceReportLookup::canManageReports(),
             'employees' => $manage ? ServiceReportAssignmentService::employeeOptions() : [],
             'rooms' => $manage ? ServiceReportAssignmentService::roomOptions($period) : [],
         ]);

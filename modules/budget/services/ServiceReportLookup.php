@@ -36,6 +36,12 @@ final class ServiceReportLookup
         4 => 'รองผู้อำนวยการสถานศึกษาฝ่ายบริหารงบประมาณ',
     ];
 
+    /** รูปแบบที่ประทับเพิ่มเติม (ไม่บังคับ) แต่ละรายการมีกรอบของตัวเองแยกจากลายเซ็น */
+    public const SIGN_EXTRAS = ['name' => 'ชื่อ-สกุล', 'position' => 'ตำแหน่ง', 'date' => 'วันที่ลงนาม'];
+    /** ขนาดเล็กสุดของกรอบเพิ่มเติม (สัดส่วนของหน้า) ข้อความบรรทัดเดียวจึงเล็กกว่ากรอบลายเซ็นได้ */
+    public const EXTRA_MIN_W = 0.05;
+    public const EXTRA_MIN_H = 0.012;
+
     public const DEFAULT_CONFIRM_TEXT = 'ข้าพเจ้าขอยืนยันว่ารายงานการเข้ารับบริการของนักเรียนฉบับนี้ได้รับการตรวจสอบความถูกต้อง จัดทำครบถ้วน และลงนามอิเล็กทรอนิกส์ด้วยตนเอง';
 
     public const PERIOD_STATUSES = [
@@ -58,8 +64,6 @@ final class ServiceReportLookup
 
     /** สถานะที่ถือว่า "ส่งแล้ว" (เข้าสู่การตรวจหรือผ่านแล้ว) */
     public const SENT_STATUSES = ['submitted', 'under_review', 'reviewed', 'pending_final_approval', 'approved'];
-
-    public const ASSIGNMENT_SOURCES = ['auto' => 'จากทะเบียนนักเรียน', 'manual' => 'ผู้ดูแลกำหนด'];
 
     /** วันที่ของเดือนถัดไปที่เป็นกำหนดส่ง (1-28 เพื่อให้มีทุกเดือน) */
     public static function dueDay(): int
@@ -187,6 +191,12 @@ final class ServiceReportLookup
     public static function canManagePeriods(): bool
     {
         return Rbac::can(self::RESOURCE . '.manage_periods_all');
+    }
+
+    /** แก้ไข ดึงกลับ ลบ และกู้คืนรายงานที่ครูส่ง */
+    public static function canManageReports(): bool
+    {
+        return Rbac::can(self::RESOURCE . '.manage_reports_all');
     }
 
     public static function canManageAssignments(): bool

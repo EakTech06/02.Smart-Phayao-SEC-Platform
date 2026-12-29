@@ -82,7 +82,7 @@ $pct = static fn (float $v): string => number_format($v, 1) . '%';
             <thead class="table-light"><tr><th style="width: 3rem">#</th><th>ครู</th><th>ห้องบริการ</th><th>เดือน</th><th>กำหนดส่ง</th><th>สถานะ</th></tr></thead>
             <tbody>
               <?php foreach ($missing as $i => $m): ?>
-                <tr><td><?= $i + 1 ?></td><td><?= e($m['teacher_name']) ?></td><td><?= e($m['room_code'] . ' ' . $m['room_name']) ?></td>
+                <tr><td><?= $i + 1 ?></td><td><?= e($m['teacher_name']) ?></td><td><?= e($m['room_name']) ?></td>
                   <td><?= e(ServiceReportLookup::monthLabel((string) $m['report_month'])) ?></td><td><?= e(thai_date((string) $m['due_date'], false)) ?></td>
                   <td><?= e(ServiceReportLookup::STATUSES[$m['display_status']][0]) ?></td></tr>
               <?php endforeach; ?>
@@ -97,7 +97,7 @@ $pct = static fn (float $v): string => number_format($v, 1) . '%';
           <thead class="table-light"><tr><th>ห้องบริการ</th><th>หน่วยบริการ</th><th class="text-end">ครู</th><th class="text-end">ต้องส่ง</th><th class="text-end">ส่งแล้ว</th><th class="text-end">ยังไม่ส่ง</th><th class="text-end">ส่งล่าช้า</th><th class="text-end">อนุมัติแล้ว</th><th class="text-end">ร้อยละการส่ง</th></tr></thead>
           <tbody>
             <?php foreach ($rooms as $o): ?>
-              <tr><td><span class="fw-semibold"><?= e($o['room_code']) ?></span> <?= e($o['room_name']) ?></td><td class="small"><?= e((string) $o['location_name']) ?></td>
+              <tr><td><?= e($o['room_name']) ?></td><td class="small"><?= e((string) $o['location_name']) ?></td>
                 <td class="text-end"><?= (int) $o['teachers'] ?></td><td class="text-end"><?= (int) $o['required'] ?></td><td class="text-end"><?= (int) $o['submitted'] ?></td>
                 <td class="text-end<?= $o['not_submitted'] > 0 ? ' text-danger' : '' ?>"><?= (int) $o['not_submitted'] ?></td><td class="text-end"><?= (int) $o['late'] ?></td>
                 <td class="text-end"><?= (int) $o['approved'] ?></td><td class="text-end fw-semibold"><?= e($pct($o['submit_pct'])) ?></td></tr>
@@ -121,7 +121,7 @@ $pct = static fn (float $v): string => number_format($v, 1) . '%';
             <?php foreach ($persons as $r): ?>
               <tr>
                 <td><?= e($r['teacher_name']) ?><br><span class="text-muted"><?= e((string) $r['teacher_position']) ?></span></td>
-                <td><?= e($r['room_code']) ?></td>
+                <td><?= e($r['room_name']) ?></td>
                 <td class="text-nowrap"><?= e(ServiceReportLookup::monthLabel((string) $r['report_month'])) ?></td>
                 <td><?= $r['last_submitted_at'] ? e(thai_date((string) $r['last_submitted_at'])) : '-' ?><?= (int) $r['is_late'] === 1 ? '<br><span class="text-danger">ล่าช้า ' . (int) $r['late_days'] . ' วัน</span>' : '' ?></td>
                 <td><?= e(ServiceReportLookup::STATUSES[$r['display_status']][0]) ?></td>

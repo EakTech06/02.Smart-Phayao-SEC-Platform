@@ -144,7 +144,7 @@ final class ServiceReportPeriodService
         $period = self::findOrFail($id);
         $db = Database::instance();
         if ((int) $db->fetchColumn('SELECT COUNT(*) FROM budget_service_reports WHERE period_id = ?', [$id]) > 0) {
-            throw new ValidationException(['period' => ['รอบนี้มีรายงานแล้ว ลบไม่ได้ (ปิดรับรายงานแทน)']]);
+            throw new ValidationException(['period' => ['รอบนี้มีรายงานแล้ว (รวมฉบับที่ลบ) ลบไม่ได้ (ปิดรับรายงานแทน)']]);
         }
         $db->update('budget_service_report_periods', ['deleted_at' => Database::now(), 'updated_by' => Auth::id()], ['id' => $id]);
         Audit::log('budget.period.deleted', ServiceReportLookup::MODULE, 'budget_service_report_periods', $id,

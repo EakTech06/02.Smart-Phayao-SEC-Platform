@@ -6,6 +6,7 @@ use Core\Router;
 use Modules\Budget\Controllers\ServiceReportAdminController;
 use Modules\Budget\Controllers\ServiceReportController;
 use Modules\Budget\Controllers\ServiceReportDashboardController;
+use Modules\Budget\Controllers\ServiceReportManageController;
 use Modules\Budget\Controllers\ServiceReportReviewController;
 use Modules\Budget\Controllers\ServiceReportSigningController;
 use Modules\Budget\Controllers\ServiceReportSubmitController;
@@ -27,7 +28,7 @@ FileService::registerAttachmentPolicy(ServiceReportSigningService::TEMPLATE_REF,
 // ฝ่ายบริหารงบประมาณ: รายงานผลการเข้ารับบริการ (ปว.)
 // สิทธิ์ตรวจที่ middleware (perm:) และตรวจซ้ำรายรายการใน service (ขอบเขตข้อมูล / IDOR)
 $read = 'perm:budget.service_reports.read_all,budget.service_reports.read_service_unit,budget.service_reports.read_department,'
-    . 'budget.service_reports.read_own,budget.service_reports.manage_periods_all,budget.service_reports.manage_assignments_all,'
+    . 'budget.service_reports.read_own,budget.service_reports.manage_periods_all,budget.service_reports.manage_assignments_all,budget.service_reports.manage_reports_all,'
     . 'budget.service_reports.review1_all,budget.service_reports.review2_all,budget.service_reports.approve_all';
 $review = 'perm:budget.service_reports.review1_all,budget.service_reports.review2_all,budget.service_reports.approve_all';
 $periods = 'perm:budget.service_reports.manage_periods_all';
@@ -79,6 +80,14 @@ $router->group(['middleware' => ['auth', 'password.fresh']], static function (Ro
     // Phase 6.7: Dashboard และรายงานสถิติ (ขอบเขตข้อมูลตรวจใน ServiceReportStatsService) · ส่งออกต้องมี export_all
     $r->get($base . '/dashboard', [ServiceReportDashboardController::class, 'dashboard'], [$read]);
     $r->get($base . '/reports', [ServiceReportDashboardController::class, 'report'], [$read]);
+    // ผู้ดูแลระบบจัดการรายงานที่ครูส่ง (ลบ = ซ่อนและกู้คืนได้)
+    $manage = 'perm:budget.service_reports.manage_reports_all';
+    $r->get($base . '/reports/deleted', [ServiceReportManageController::class, 'deleted'], [$manage]);
+    $r->put($base . '/reports/{id:\d+}', [ServiceReportManageController::class, 'update'], ['csrf', $manage]);
+    $r->post($base . '/reports/{id:\d+}/return', [ServiceReportManageController::class, 'returnForRevision'], ['csrf', $manage]);
+    $r->delete($base . '/reports/{id:\d+}', [ServiceReportManageController::class, 'destroy'], ['csrf', $manage]);
+    $r->post($base . '/reports/{id:\d+}/restore', [ServiceReportManageController::class, 'restore'], ['csrf', $manage]);
+
     $r->get($base . '/reports/export', [ServiceReportDashboardController::class, 'export'], ['perm:budget.service_reports.export_all']);
 
     // ตั้งค่า

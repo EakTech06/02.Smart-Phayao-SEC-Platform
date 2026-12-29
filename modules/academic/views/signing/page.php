@@ -136,12 +136,12 @@ $canAct = $mode !== 'view' && $problem === null && $isPdf;
         <div class="card-body">
           <div class="d-flex align-items-center gap-2 small mb-3">
             <?php if ($hasSignature): ?>
-              <i class="bi bi-check-circle-fill text-success"></i><span>มีภาพลายเซ็นในโปรไฟล์แล้ว</span>
+              <i class="bi bi-check-circle-fill text-success"></i><span>พร้อมลงนาม</span>
             <?php else: ?>
               <i class="bi bi-x-circle-fill text-danger"></i><span>ยังไม่มีภาพลายเซ็น</span>
             <?php endif; ?>
-            <a href="<?= e(url('/profile#signature')) ?>" class="ms-auto">จัดการลายเซ็น</a>
           </div>
+          <?= \Core\View::render('core_admin::profile/_signature_style_select', [], null) ?>
           <button type="button" class="btn btn-outline-secondary w-100 mb-3" data-sign-preview<?= $canAct ? '' : ' disabled' ?>
                   data-url="<?= e(url($signUrl . '/preview')) ?>"><i class="bi bi-eye me-1"></i>ดูตัวอย่างหลังลงนาม</button>
           <form method="post" action="<?= e(url($signUrl)) ?>" data-sign-form
@@ -151,7 +151,7 @@ $canAct = $mode !== 'view' && $problem === null && $isPdf;
             <label class="form-label small" for="sign-password">ยืนยันตัวตนด้วยรหัสผ่าน (หรือรหัส OTP 6 หลัก หากเปิดใช้ 2FA)</label>
             <input type="password" id="sign-password" name="password" required autocomplete="current-password" class="form-control mb-2<?= error_for('password') ? ' is-invalid' : '' ?>"<?= $canAct ? '' : ' disabled' ?>>
             <button type="submit" class="btn btn-primary w-100"<?= $canAct ? '' : ' disabled' ?>><i class="bi bi-pen me-1"></i><?= $mode === 'submit' ? 'ลงนามและส่ง' : 'ยืนยันลงนาม' ?></button>
-            <div class="form-text">ระบบประทับเฉพาะภาพลายเซ็นลงในกรอบของคุณ แล้วบันทึกเป็นไฟล์ฉบับใหม่ (ไฟล์ต้นฉบับยังเก็บไว้)</div>
+            <div class="form-text">ระบบประทับตามรูปแบบที่เลือกลงในกรอบของคุณ แล้วบันทึกเป็นไฟล์ฉบับใหม่ (ไฟล์ต้นฉบับยังเก็บไว้)</div>
           </form>
         </div>
       </div>

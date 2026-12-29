@@ -212,6 +212,7 @@ $router->group(['middleware' => ['auth', 'password.fresh']], static function (Ro
     $r->post('/profile/signature', [ProfileController::class, 'signatureStore'], ['csrf']);
     $r->delete('/profile/signature', [ProfileController::class, 'signatureDestroy'], ['csrf']);
     $r->get('/profile/signature/image', [ProfileController::class, 'signatureImage']);
+    $r->put('/profile/signature/style', [ProfileController::class, 'signatureStyle'], ['csrf']);
     // เชื่อมบัญชี Telegram เพื่อรับการแจ้งเตือน
     $r->post('/profile/telegram/link', [TelegramController::class, 'link'], ['csrf']);
     $r->post('/profile/telegram/check', [TelegramController::class, 'check'], ['csrf']);

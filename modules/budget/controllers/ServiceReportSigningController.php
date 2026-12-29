@@ -89,7 +89,7 @@ final class ServiceReportSigningController extends Controller
         [$name, $position] = ServiceReportSigningService::teacherSigner($userId);
 
         return $this->view('budget::service_reports/sign', [
-            'title' => 'ลงนามและส่งรายงาน ปว. ' . ServiceReportLookup::monthLabel((string) $a['report_month']) . ' · ' . $a['room_code'],
+            'title' => 'ลงนามและส่งรายงาน ปว. ' . ServiceReportLookup::monthLabel((string) $a['report_month']) . ' · ' . $a['room_name'],
             'a' => $a,
             'report' => $report,
             'draft' => $draft,
@@ -97,6 +97,7 @@ final class ServiceReportSigningController extends Controller
             'problem' => ServiceReportSigningService::problem($userId),
             'signerName' => $name,
             'signerPosition' => $position,
+            'extras' => ServiceReportSigningService::extrasForm($draft, 1, $userId, [$name, $position]),
             'confirmText' => ServiceReportLookup::confirmText(),
             'pastDue' => ServiceReportLookup::isPastDue((string) $a['due_date']),
         ]);
@@ -158,7 +159,7 @@ final class ServiceReportSigningController extends Controller
         [$name, $position] = ServiceReportSigningService::reviewerSigner($ctx['order'], $userId);
 
         return $this->view('budget::service_reports/sign_review', [
-            'title' => 'ตรวจและลงนามรายงาน ปว. ' . ServiceReportLookup::monthLabel((string) $a['report_month']) . ' · ' . $a['room_code'],
+            'title' => 'ตรวจและลงนามรายงาน ปว. ' . ServiceReportLookup::monthLabel((string) $a['report_month']) . ' · ' . $a['room_name'],
             'a' => $a,
             'report' => $ctx['report'],
             'version' => $ctx['version'],
@@ -166,6 +167,7 @@ final class ServiceReportSigningController extends Controller
             'signed' => $ctx['signed'],
             'unsetHost' => $ctx['order'] === 4 ? ServiceReportSigningService::unsetVerifyHost() : null,
             'boxes' => ServiceReportSigningService::boxes($ctx['version']),
+            'extras' => ServiceReportSigningService::extrasForm($ctx['version'], $ctx['order'], $userId, [$name, $position]),
             'problem' => ServiceReportSigningService::problem($userId),
             'signerName' => $name,
             'signerPosition' => $position,

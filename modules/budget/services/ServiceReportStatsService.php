@@ -288,8 +288,8 @@ final class ServiceReportStatsService
         if ($f['service_location_id'] > 0 && ($n = $find($options['locations'], (int) $f['service_location_id'], 'name_th')) !== null) {
             $parts[] = 'หน่วยบริการ ' . $n;
         }
-        if ($f['service_room_id'] > 0 && ($n = $find($options['rooms'], (int) $f['service_room_id'], 'room_code')) !== null) {
-            $parts[] = 'ห้อง ' . $n;
+        if ($f['service_room_id'] > 0 && ($n = $find($options['rooms'], (int) $f['service_room_id'], 'room_name')) !== null) {
+            $parts[] = 'ห้องบริการ ' . $n;
         }
         if ($f['employee_id'] > 0 && ($n = $find($options['teachers'], (int) $f['employee_id'], 'name')) !== null) {
             $parts[] = 'ครู ' . $n;
@@ -315,9 +315,9 @@ final class ServiceReportStatsService
         $overview[] = ['ร้อยละความสำเร็จ (อนุมัติแล้ว)', $s['success_pct']];
 
         $rooms = $head;
-        $rooms[] = ['รหัสห้อง', 'ห้องบริการ', 'หน่วยบริการ', 'จำนวนครู', 'ต้องส่ง', 'ส่งแล้ว', 'ยังไม่ส่ง', 'ส่งล่าช้า', 'อนุมัติแล้ว', 'ร้อยละการส่ง'];
+        $rooms[] = ['ห้องบริการ', 'หน่วยบริการ', 'จำนวนครู', 'ต้องส่ง', 'ส่งแล้ว', 'ยังไม่ส่ง', 'ส่งล่าช้า', 'อนุมัติแล้ว', 'ร้อยละการส่ง'];
         foreach (self::byRoom($rows) as $o) {
-            $rooms[] = [$o['room_code'], $o['room_name'], (string) $o['location_name'], $o['teachers'], $o['required'], $o['submitted'], $o['not_submitted'], $o['late'], $o['approved'], $o['submit_pct']];
+            $rooms[] = [$o['room_name'], (string) $o['location_name'], $o['teachers'], $o['required'], $o['submitted'], $o['not_submitted'], $o['late'], $o['approved'], $o['submit_pct']];
         }
 
         $people = $head;
@@ -326,7 +326,7 @@ final class ServiceReportStatsService
         foreach (self::persons($rows) as $r) {
             $step = static fn (int $n, string $col): string => isset($r['steps'][$n]) ? (string) ($col === 'date' ? thai_date((string) $r['steps'][$n]['created_at']) : $r['steps'][$n]['reviewer_name']) : '';
             $people[] = [
-                $r['teacher_name'], (string) $r['teacher_position'], $r['room_code'] . ' ' . $r['room_name'], ServiceReportLookup::monthLabel((string) $r['report_month']),
+                $r['teacher_name'], (string) $r['teacher_position'], $r['room_name'], ServiceReportLookup::monthLabel((string) $r['report_month']),
                 $r['last_submitted_at'] ? thai_date((string) $r['last_submitted_at']) : '', ServiceReportLookup::STATUSES[$r['display_status']][0] ?? $r['display_status'],
                 (int) $r['is_late'] === 1 ? (int) $r['late_days'] : '',
                 $step(1, 'name'), $step(1, 'date'), $step(2, 'name'), $step(2, 'date'), $step(3, 'name'), $r['approved_at'] ? thai_date((string) $r['approved_at']) : '',
@@ -338,7 +338,7 @@ final class ServiceReportStatsService
         $missing = $head;
         $missing[] = ['ครู', 'ห้องบริการ', 'เดือนที่รายงาน', 'กำหนดส่ง', 'สถานะ'];
         foreach (self::notSubmitted($rows) as $r) {
-            $missing[] = [$r['teacher_name'], $r['room_code'] . ' ' . $r['room_name'], ServiceReportLookup::monthLabel((string) $r['report_month']),
+            $missing[] = [$r['teacher_name'], $r['room_name'], ServiceReportLookup::monthLabel((string) $r['report_month']),
                 thai_date((string) $r['due_date'], false), ServiceReportLookup::STATUSES[$r['display_status']][0]];
         }
 

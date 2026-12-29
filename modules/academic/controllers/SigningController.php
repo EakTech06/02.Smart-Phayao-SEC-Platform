@@ -47,7 +47,7 @@ final class SigningController extends Controller
             'signed' => $current,
             'mode' => $mode,
             'order' => $order,
-            'hasSignature' => SignatureService::has($userId),
+            'hasSignature' => SignatureService::ready($userId),
             'problem' => $order !== null ? SigningService::problem($ctx, $order, $userId) : null,
             'docLabel' => SigningLookup::DOC_TYPES[$ctx['type']],
             'backUrl' => $ctx['base'],

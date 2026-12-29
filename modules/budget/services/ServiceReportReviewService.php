@@ -213,6 +213,25 @@ final class ServiceReportReviewService
         });
     }
 
+    /**
+     * ผู้ดูแลระบบดึงรายงานที่อยู่ระหว่างตรวจกลับให้ครูแก้ไข (ผลเหมือนผู้ตรวจส่งกลับ) เรียกภายในธุรกรรมที่ล็อกแถวรายงานแล้ว
+     * ตรวจสิทธิ์ที่ ServiceReportManageService
+     */
+    public static function recall(Database $db, array $r, string $comment): void
+    {
+        if (!in_array($r['status'], self::ACTIVE_STATUSES, true)) {
+            throw new ValidationException(['state' => ['รายงานนี้ไม่ได้อยู่ระหว่างการตรวจ']]);
+        }
+        $to = 'revision_required';
+        self::record($db, $r, 'returned', $comment, $to);
+        ServiceReportSigningService::revoke($db, $r, $comment);
+        $db->update('budget_service_reports', ['status' => $to, 'current_step' => 0, 'revision_count' => (int) $r['revision_count'] + 1,
+            'status_changed_at' => Database::now()], ['id' => (int) $r['id']]);
+        $db->update('budget_service_report_files', ['state' => 'returned'], ['id' => (int) $r['current_file_id']]);
+        Audit::log('budget.report.recalled', ServiceReportLookup::MODULE, 'budget_service_reports', (int) $r['id'],
+            ['status' => $r['status'], 'current_step' => (int) $r['current_step']], ['status' => $to, 'cycle_no' => (int) $r['cycle_no'], 'comment' => $comment]);
+    }
+
     /** ประวัติการตรวจทั้งหมด (เก่า → ใหม่) */
     public static function history(int $reportId): array
     {
@@ -297,9 +316,9 @@ final class ServiceReportReviewService
         $userId ??= Auth::id();
 
         return Database::instance()->fetchAll(
-            "SELECT rv.*, r.status AS report_status, r.assignment_id, a.teacher_name, a.room_code, p.report_month
+            "SELECT rv.*, r.status AS report_status, r.assignment_id, a.teacher_name, a.room_name, p.report_month
              FROM budget_service_report_reviews rv
-             JOIN budget_service_reports r ON r.id = rv.report_id
+             JOIN budget_service_reports r ON r.id = rv.report_id AND r.deleted_at IS NULL
              JOIN budget_service_report_assignments a ON a.id = r.assignment_id
              JOIN budget_service_report_periods p ON p.id = r.period_id
              WHERE rv.reviewer_user_id = ? AND rv.action <> 'opened'

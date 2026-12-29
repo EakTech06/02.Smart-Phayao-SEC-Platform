@@ -92,6 +92,7 @@ final class ProfileController extends Controller
             'title' => 'โปรไฟล์ของฉัน',
             'user'  => $user,
             'signature' => SignatureService::find((int) $user['id']),
+            'signatureStyle' => SignatureService::style((int) $user['id']),
             'telegram' => TelegramService::link((int) $user['id']),
             'telegramReady' => TelegramService::isConfigured(),
             'telegramBot' => TelegramService::botUsername(),
@@ -109,6 +110,19 @@ final class ProfileController extends Controller
             SignatureService::saveDrawing($userId, (string) $this->request->input('signature', ''));
         }
         Flash::success('บันทึกลายเซ็นเรียบร้อยแล้ว');
+
+        return $this->redirect('/profile#signature');
+    }
+
+    /** เลือกรูปแบบที่จะประทับเมื่อลงนาม (ลายเซ็น / ชื่อ-สกุล / ตำแหน่ง) */
+    public function signatureStyle(): Response
+    {
+        $style = $this->request->input('signature_style', '');
+        SignatureService::saveStyle((int) Auth::id(), is_string($style) ? $style : '');
+        if ($this->request->expectsJson()) { // เลือกจากหน้าลงนาม
+            return $this->success(['ready' => SignatureService::ready((int) Auth::id())]);
+        }
+        Flash::success('บันทึกรูปแบบลายเซ็นแล้ว ใช้กับการลงนามครั้งถัดไป');
 
         return $this->redirect('/profile#signature');
     }

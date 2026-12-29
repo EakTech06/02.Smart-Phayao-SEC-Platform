@@ -23,6 +23,9 @@ use Modules\CoreAdmin\Services\FileService;
 /** @var array $history */
 /** @var array|null $lastReturn */
 /** @var array $holders */
+/** @var bool $canManageReports */
+/** @var bool $openManage เปิดการ์ดจัดการทันที (มาจากปุ่มในรายการของรอบ) */
+/** @var array $deletedReports ฉบับที่ลบของงานนี้ (เฉพาะผู้ดูแล) */
 /** @var array $reminders ประวัติการแจ้งเตือน (เฉพาะผู้ดูแล) */
 
 $base = ServiceReportLookup::BASE_URL;
@@ -43,7 +46,7 @@ $fileUrl = static fn (int $id, bool $inline = false): string => url($base . '/fi
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
   <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">ข้อมูลการเข้ารับบริการ (ปว.)</a></li>
   <?php if ($canSeePeriod): ?><li class="breadcrumb-item"><a href="<?= e(url($base . '/periods/' . (int) $a['period_id'])) ?>"><?= e($monthLabel) ?></a></li><?php endif; ?>
-  <li class="breadcrumb-item active" aria-current="page"><?= e($a['room_code']) ?></li>
+  <li class="breadcrumb-item active" aria-current="page"><?= e($a['room_name']) ?></li>
 </ol></nav>
 
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
@@ -65,8 +68,8 @@ $fileUrl = static fn (int $id, bool $inline = false): string => url($base . '/fi
       <?php
       $info = [
           ['person', 'ครูผู้รับผิดชอบ', e($a['teacher_name']) . ($a['teacher_position'] ? '<div class="text-muted">' . e($a['teacher_position']) . '</div>' : '')],
-          ['door-open', 'ห้องบริการ', '<span class="fw-semibold">' . e($a['room_code']) . '</span> ' . e($a['room_name'])],
-          ['geo-alt', 'ลักษณะ / สถานที่', e($a['type_name'] ?? '-') . ($a['location_name'] ? '<div class="text-muted">' . e($a['location_name']) . '</div>' : '')],
+          ['door-open', 'ห้องบริการ', e($a['room_name'])],
+          ['geo-alt', 'ลักษณะการรับบริการ', e($a['type_name'] ?? '-')],
           ['people', 'นักเรียน', (int) $a['student_count'] . ' คน'],
           ['calendar-event', 'กำหนดส่ง', e(thai_date((string) $a['due_date'], false, true)) . ($pastDue ? ' <span class="badge bg-danger-subtle text-danger-emphasis">เลยกำหนดแล้ว</span>' : '')],
       ];
@@ -211,6 +214,10 @@ $fileUrl = static fn (int $id, bool $inline = false): string => url($base . '/fi
   </div>
 </div>
 
+<?php if ($canManageReports && ($report !== null || $deletedReports !== [])): ?>
+  <?php require __DIR__ . '/_manage.php'; ?>
+<?php endif; ?>
+
 <?php if ($history !== []): ?>
   <div class="card shadow-sm mb-3">
     <div class="card-header fw-semibold"><i class="bi bi-list-check me-1"></i>ประวัติการตรวจสอบ</div>
@@ -247,7 +254,7 @@ $fileUrl = static fn (int $id, bool $inline = false): string => url($base . '/fi
           <?php foreach ($versions as $v): ?>
             <?php
             [$sl, $sc] = $stateLabels[$v['state']] ?? [$v['state'], 'secondary'];
-            $hidden = in_array($v['state'], ['draft', 'discarded'], true) && !$isOwner && !ServiceReportLookup::canManageAssignments();
+            $hidden = in_array($v['state'], ['draft', 'discarded'], true) && !$isOwner && !ServiceReportLookup::canManageAssignments() && !$canManageReports;
             ?>
             <tr>
               <td>v<?= (int) $v['version_no'] ?><?= $v['cycle_no'] !== null ? '<br><span class="small text-muted">ส่งครั้งที่ ' . (int) $v['cycle_no'] . '</span>' : '' ?></td>

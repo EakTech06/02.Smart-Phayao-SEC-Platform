@@ -378,7 +378,7 @@ final class ServiceReportAssignmentService
         }
         ServiceReportPeriodService::findOrFail((int) $a['period_id']);
         if ((int) $db->fetchColumn('SELECT COUNT(*) FROM budget_service_reports WHERE assignment_id = ?', [$id]) > 0) {
-            throw new ValidationException(['assignment' => ['งานนี้มีรายงานแล้ว เปลี่ยนหรือยกเลิกผู้รับผิดชอบไม่ได้ (ประวัติรายงานต้องไม่เปลี่ยน)']]);
+            throw new ValidationException(['assignment' => ['งานนี้มีรายงานแล้ว (รวมฉบับที่ลบ) เปลี่ยนหรือยกเลิกผู้รับผิดชอบไม่ได้ (ประวัติรายงานต้องไม่เปลี่ยน)']]);
         }
 
         return $a;

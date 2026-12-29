@@ -1,5 +1,7 @@
 <?php
-/** @var array $user */ /** @var array|null $signature */
+use Modules\CoreAdmin\Services\SignatureService;
+
+/** @var array $user */ /** @var array|null $signature */ /** @var string $signatureStyle */
 /** @var array|null $telegram */ /** @var bool $telegramReady */ /** @var string $telegramBot */ /** @var array|null $telegramLink */
 ?>
 <h1 class="h4 mb-3">โปรไฟล์ของฉัน</h1>
@@ -151,8 +153,8 @@
     <div class="card shadow-sm" style="max-width:720px;">
       <div class="card-body">
         <h5 class="card-title mb-1"><i class="bi bi-pen me-1"></i> ลายเซ็นสำหรับลงนามเอกสาร</h5>
-        <p class="small text-body-secondary">ใช้ประทับในเอกสารงานวิจัยและสื่อนวัตกรรมเมื่อคุณลงนาม เก็บไว้นอกพื้นที่สาธารณะ ผู้ใช้อื่นดาวน์โหลดภาพนี้ไม่ได้</p>
-        <?php foreach (['signature', 'signature_file'] as $k): ?>
+        <p class="small text-body-secondary">ใช้ประทับในเอกสารสื่อนวัตกรรมและรายงาน ปว. เมื่อคุณลงนาม เก็บไว้นอกพื้นที่สาธารณะ ผู้ใช้อื่นดาวน์โหลดภาพนี้ไม่ได้</p>
+        <?php foreach (['signature', 'signature_file', 'signature_style'] as $k): ?>
           <?php if ($err = error_for($k)): ?><div class="alert alert-danger py-2"><?= e($err) ?></div><?php endif; ?>
         <?php endforeach; ?>
         <div class="mb-3">
@@ -161,9 +163,42 @@
             <img src="<?= e(url('/profile/signature/image?v=' . substr((string) $signature['checksum_sha256'], 0, 12))) ?>" alt="ภาพลายเซ็นปัจจุบัน" class="signature-preview">
             <div class="small text-body-secondary mt-1"><?= $signature['source'] === 'draw' ? 'วาดบนจอ' : 'อัปโหลดภาพ' ?> · บันทึกเมื่อ <?= e(thai_date((string) $signature['updated_at'])) ?></div>
           <?php else: ?>
-            <div class="alert alert-warning py-2 mb-0 small"><i class="bi bi-exclamation-triangle me-1"></i>ยังไม่มีลายเซ็น ต้องบันทึกก่อนจึงจะลงนามเอกสารได้</div>
+            <div class="alert alert-warning py-2 mb-0 small"><i class="bi bi-exclamation-triangle me-1"></i>ยังไม่มีลายเซ็น ต้องบันทึกก่อนจึงจะลงนามด้วยรูปแบบที่มีลายเซ็นได้</div>
           <?php endif; ?>
         </div>
+
+        <?php
+        $stampName = trim(($user['title_name'] ?? '') . ($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')) ?: (string) $user['username'];
+        $stampPosition = trim((string) ($user['position'] ?? '')) ?: 'ตำแหน่ง';
+        ?>
+        <form method="post" action="<?= e(url('/profile/signature/style')) ?>" class="border rounded-3 p-3 mb-3">
+          <?= csrf_field() ?><input type="hidden" name="_method" value="PUT">
+          <fieldset>
+            <legend class="fs-6 fw-semibold mb-2">รูปแบบที่ประทับในเอกสาร</legend>
+            <div class="row g-2">
+              <?php foreach (SignatureService::STYLES as $code => $label): ?>
+                <?php $withImage = SignatureService::needsImage($code); ?>
+                <div class="col-12 col-sm-6">
+                  <input type="radio" class="btn-check" name="signature_style" id="sig-style-<?= e($code) ?>" value="<?= e($code) ?>" required<?= $signatureStyle === $code ? ' checked' : '' ?>>
+                  <label class="signature-style" for="sig-style-<?= e($code) ?>">
+                    <span class="signature-style-title"><i class="bi bi-check-circle-fill" aria-hidden="true"></i><?= e($label) ?></span>
+                    <span class="signature-style-sample" aria-hidden="true">
+                      <?php if ($withImage && $signature !== null): ?>
+                        <img src="<?= e(url('/profile/signature/image?v=' . substr((string) $signature['checksum_sha256'], 0, 12))) ?>" alt="">
+                      <?php elseif ($withImage): ?>
+                        <span class="fst-italic">ลายเซ็น</span>
+                      <?php endif; ?>
+                      <?php if (str_contains($code, 'name')): ?><span><?= e($withImage ? "({$stampName})" : $stampName) ?></span><?php endif; ?>
+                      <?php if (str_contains($code, 'position')): ?><span><?= e($stampPosition) ?></span><?php endif; ?>
+                    </span>
+                  </label>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          </fieldset>
+          <div class="form-text">ชื่อและตำแหน่งมาจากข้อมูลบุคลากร เมื่อลงนามในฐานะผู้ตรวจหรือผู้อนุมัติ ระบบใช้ตำแหน่งตามลำดับที่ลงนาม</div>
+          <button type="submit" class="btn btn-primary btn-sm mt-2"><i class="bi bi-save me-1"></i>บันทึกรูปแบบ</button>
+        </form>
 
         <form method="post" action="<?= e(url('/profile/signature')) ?>" class="border rounded-3 p-3 mb-3" data-signature-form>
           <?= csrf_field() ?>

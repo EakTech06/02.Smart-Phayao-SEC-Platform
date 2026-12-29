@@ -1,5 +1,6 @@
 /**
  * หน้ากำหนดตำแหน่งลายเซ็นและลงนาม: แสดง PDF ด้วย pdf.js และกรอบลายเซ็น 4 ลำดับที่ลาก/ปรับขนาดได้
+ * หน้าที่ส่ง data.extras มา มีกรอบข้อความเพิ่มเติม (ชื่อ/ตำแหน่ง/วันที่) ที่ผู้ลงนามเลือกเพิ่มได้ ส่งไปในช่อง boxes.extras
  * ตำแหน่งเก็บเป็นสัดส่วนของหน้าที่แสดง (0-1 จากมุมซ้ายบน) ส่งไปกับฟอร์มในช่อง boxes (JSON)
  */
 (() => {
@@ -22,17 +23,20 @@
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 
-  const editable = new Set((data.editable || []).map(Number));
-  const signed = new Set((data.signed || []).map(Number));
+  const editable = new Set((data.editable || []).map(String));
+  const signed = new Set((data.signed || []).map(String));
   const boxes = {};
-  Object.entries(data.boxes || {}).forEach(([order, b]) => {
-    boxes[Number(order)] = { page: Number(b.page), x: Number(b.x), y: Number(b.y), w: Number(b.w), h: Number(b.h) };
-  });
+  const extras = data.extras || null;
+  const isExtra = (key) => extras !== null && Object.hasOwn(extras.items, key);
+  const box = (b) => ({ page: Number(b.page), x: Number(b.x), y: Number(b.y), w: Number(b.w), h: Number(b.h) });
+  Object.entries(data.boxes || {}).forEach(([order, b]) => { boxes[order] = box(b); });
+  Object.entries(extras?.boxes || {}).forEach(([kind, b]) => { boxes[kind] = box(b); });
 
   let doc = null;
   let previewDoc = null;
   let page = 1;
   let renderTask = null;
+  let pxPerPt = 1;
   const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
   const round = (v) => Math.round(v * 100000) / 100000;
 
@@ -41,16 +45,22 @@
   /** ส่งตำแหน่งของลำดับที่แก้ได้ไปกับฟอร์ม + อัปเดตเลขหน้าในรายการด้านข้าง */
   const sync = () => {
     const out = {};
-    editable.forEach((o) => {
-      if (boxes[o]) {
-        const b = boxes[o];
-        out[o] = { page: b.page, x: round(b.x), y: round(b.y), w: round(b.w), h: round(b.h) };
+    const put = (to, key) => {
+      if (boxes[key]) {
+        const b = boxes[key];
+        to[key] = { page: b.page, x: round(b.x), y: round(b.y), w: round(b.w), h: round(b.h) };
       }
-    });
+    };
+    editable.forEach((o) => put(out, o));
+    if (extras) {
+      out.extras = {}; // ส่งเสมอ: ว่าง = เลือกว่าไม่ประทับเพิ่ม
+      Object.keys(extras.items).forEach((kind) => put(out.extras, kind));
+      document.querySelectorAll('[data-sign-extra-tools]').forEach((el) => el.classList.toggle('d-none', !boxes[el.dataset.signExtraTools]));
+    }
     const json = JSON.stringify(out);
     boxInputs.forEach((input) => { input.value = json; });
     document.querySelectorAll('[data-sign-order]').forEach((li) => {
-      const b = boxes[Number(li.dataset.signOrder)];
+      const b = boxes[li.dataset.signOrder];
       const el = li.querySelector('[data-sign-order-page]');
       if (el && b) {
         el.textContent = String(b.page);
@@ -60,36 +70,51 @@
 
   const current = () => previewDoc || doc;
 
+  /** ข้อความตัวอย่างในกรอบเพิ่มเติม: ขนาดใกล้เคียงที่ประทับจริง (สูงต่อบรรทัดไม่เกิน 36 pt และย่อให้พอดีความกว้าง) */
+  const fitText = (el, key) => {
+    const text = el.querySelector('.sign-box-text');
+    if (!text) {
+      return;
+    }
+    const size = Math.min(boxes[key].h * stage.clientHeight, 36 * pxPerPt) * 0.62;
+    text.style.fontSize = size + 'px';
+    const room = boxes[key].w * stage.clientWidth * 0.96;
+    if (text.offsetWidth > room) {
+      text.style.fontSize = (size * room) / text.offsetWidth + 'px';
+    }
+  };
+
   const drawBoxes = () => {
     layer.innerHTML = '';
     if (previewDoc) {
       return; // โหมดตัวอย่าง: แสดงผลจริงที่ประทับแล้ว
     }
-    Object.entries(boxes).forEach(([key, b]) => {
-      const order = Number(key);
+    Object.entries(boxes).forEach(([order, b]) => {
+      const extra = isExtra(order);
       if (b.page !== page) {
         return;
       }
       const el = document.createElement('div');
       el.className = 'sign-box';
-      el.dataset.order = String(order);
-      el.style.setProperty('--sign-color', data.colors[order] || '#0d6efd');
+      el.dataset.order = order;
+      el.style.setProperty('--sign-color', data.colors[extra ? extras.order : order] || '#0d6efd');
       el.style.left = (b.x * 100) + '%';
       el.style.top = (b.y * 100) + '%';
       el.style.width = (b.w * 100) + '%';
       el.style.height = (b.h * 100) + '%';
       const label = document.createElement('span');
-      label.className = 'sign-box-label';
-      label.textContent = order + '. ' + (data.labels[order] || '');
+      label.className = extra ? 'sign-box-text' : 'sign-box-label';
+      label.textContent = extra ? extras.items[order].text : order + '. ' + (data.labels[order] || '');
       el.appendChild(label);
       if (signed.has(order)) {
         el.classList.add('is-signed');
         label.textContent += ' (ลงนามแล้ว)';
-      } else if (editable.has(order)) {
+      } else if (extra || editable.has(order)) {
         el.classList.add('is-editable');
         el.tabIndex = 0;
         el.setAttribute('role', 'group');
-        el.setAttribute('aria-label', 'กรอบลายเซ็นลำดับที่ ' + order + ' ลากเพื่อย้าย ใช้ลูกศรเพื่อเลื่อน');
+        el.classList.toggle('is-extra', extra);
+        el.setAttribute('aria-label', (extra ? 'กรอบ' + extras.items[order].label : 'กรอบลายเซ็นลำดับที่ ' + order) + ' ลากเพื่อย้าย ใช้ลูกศรเพื่อเลื่อน');
         const handle = document.createElement('span');
         handle.className = 'sign-box-handle';
         handle.setAttribute('aria-hidden', 'true');
@@ -99,6 +124,7 @@
         el.classList.add('is-locked');
       }
       layer.appendChild(el);
+      fitText(el, order);
     });
   };
 
@@ -126,13 +152,14 @@
         b.x = clamp(start.box.x + dx, 0, 1 - b.w);
         b.y = clamp(start.box.y + dy, 0, 1 - b.h);
       } else {
-        b.w = clamp(start.box.w + dx, data.minW, 1 - b.x);
-        b.h = clamp(start.box.h + dy, data.minH, 1 - b.y);
+        b.w = clamp(start.box.w + dx, isExtra(order) ? extras.minW : data.minW, 1 - b.x);
+        b.h = clamp(start.box.h + dy, isExtra(order) ? extras.minH : data.minH, 1 - b.y);
       }
       el.style.left = (b.x * 100) + '%';
       el.style.top = (b.y * 100) + '%';
       el.style.width = (b.w * 100) + '%';
       el.style.height = (b.h * 100) + '%';
+      fitText(el, order);
     });
     const end = () => {
       if (start) {
@@ -175,6 +202,7 @@
     const width = Math.max(200, stage.parentElement.clientWidth - parseFloat(holder.paddingLeft) - parseFloat(holder.paddingRight));
     const scale = Math.min(width / base.width, 2.5);
     const viewport = p.getViewport({ scale });
+    pxPerPt = scale;
     const ratio = window.devicePixelRatio || 1;
     canvas.width = Math.floor(viewport.width * ratio);
     canvas.height = Math.floor(viewport.height * ratio);
@@ -212,7 +240,7 @@
 
   document.querySelectorAll('[data-sign-here]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const order = Number(btn.dataset.signHere);
+      const order = btn.dataset.signHere;
       if (previewDoc) {
         exitPreview();
       }
@@ -222,19 +250,55 @@
       layer.querySelector('[data-order="' + order + '"]')?.focus();
     });
   });
+  const goTo = async (order) => {
+    if (previewDoc) {
+      exitPreview();
+    }
+    page = boxes[order].page;
+    await render();
+    const el = layer.querySelector('[data-order="' + order + '"]');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('is-flash');
+      setTimeout(() => el.classList.remove('is-flash'), 1200);
+    }
+  };
   document.querySelectorAll('[data-sign-goto]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const order = Number(btn.dataset.signGoto);
+    btn.addEventListener('click', () => goTo(btn.dataset.signGoto));
+  });
+
+  /** กรอบเพิ่มเติมใหม่: วางใต้กรอบลายเซ็นเรียงตามรายการ (ไม่พอที่ = เหนือกรอบ เว้นป้ายชื่อกรอบไว้) */
+  const placeExtra = (kind) => {
+    const sign = boxes[extras.order];
+    const row = 0.024;
+    const kinds = Object.keys(extras.items);
+    const w = kind === 'position' ? 0.36 : 0.26;
+    const i = kinds.indexOf(kind);
+    const below = sign.y + sign.h + 0.004;
+    const label = 28 / Math.max(stage.clientHeight, 1);
+    const y = below + kinds.length * row <= 1 ? below + i * row : sign.y - label - (kinds.length - i) * row;
+    return { page: sign.page, x: clamp(sign.x + (sign.w - w) / 2, 0, 1 - w), y: clamp(y, 0, 1 - row), w, h: 0.022 };
+  };
+  document.querySelectorAll('[data-sign-extra]').forEach((check) => {
+    const kind = check.dataset.signExtra;
+    check.checked = Boolean(boxes[kind]); // เบราว์เซอร์อาจจำสถานะเดิมไว้เมื่อย้อนกลับ
+    let last = null;
+    check.addEventListener('change', () => {
+      if (check.checked) {
+        boxes[kind] = last || placeExtra(kind);
+        sync();
+        if (doc) {
+          goTo(kind);
+        }
+        return;
+      }
+      last = boxes[kind];
+      delete boxes[kind];
+      sync();
       if (previewDoc) {
         exitPreview();
-      }
-      page = boxes[order].page;
-      await render();
-      const el = layer.querySelector('[data-order="' + order + '"]');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.classList.add('is-flash');
-        setTimeout(() => el.classList.remove('is-flash'), 1200);
+      } else {
+        drawBoxes();
       }
     });
   });
@@ -290,6 +354,46 @@
       } finally {
         previewBtn.disabled = false;
         previewBtn.innerHTML = original;
+      }
+    });
+  }
+
+  // เลือกรูปแบบที่ประทับ: บันทึกลงโปรไฟล์ทันที ระหว่างบันทึกกดลงนามไม่ได้ (กันประทับด้วยรูปแบบเดิม)
+  const styleSelect = $('[data-sign-style]');
+  if (styleSelect) {
+    let saved = styleSelect.value;
+    styleSelect.addEventListener('change', async () => {
+      const buttons = [previewBtn, $('[data-sign-form] button[type="submit"]')].filter((b) => b && !b.disabled);
+      const showing = previewDoc !== null;
+      let ok = false;
+      styleSelect.disabled = true;
+      buttons.forEach((b) => { b.disabled = true; });
+      try {
+        const body = new FormData();
+        body.append('_csrf', data.csrf);
+        body.append('_method', 'PUT');
+        body.append('signature_style', styleSelect.value);
+        const res = await fetch(styleSelect.dataset.url, { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        if (res.ok) {
+          const ready = (await res.json()).data.ready;
+          saved = styleSelect.value;
+          ok = true;
+          if (ready !== (styleSelect.dataset.ready === '1')) {
+            window.location.reload(); // ความพร้อมลงนามเปลี่ยน (เช่น ยังไม่มีภาพลายเซ็น): ให้เซิร์ฟเวอร์แสดงสถานะใหม่
+            return;
+          }
+        } else if (!NotificationService.httpStatus(res.status)) {
+          notify('บันทึกรูปแบบไม่สำเร็จ กรุณาลองใหม่');
+        }
+      } catch (e) {
+        console.error(e);
+        notify('บันทึกรูปแบบไม่สำเร็จ กรุณาลองใหม่');
+      }
+      styleSelect.value = saved;
+      styleSelect.disabled = false;
+      buttons.forEach((b) => { b.disabled = false; });
+      if (ok && showing && previewBtn) {
+        previewBtn.click(); // กำลังดูตัวอย่างอยู่: สร้างใหม่ตามรูปแบบที่เลือก
       }
     });
   }

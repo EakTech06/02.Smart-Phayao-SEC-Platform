@@ -50,7 +50,7 @@ foreach ($queue as $q) {
               <tr>
                 <td data-order="<?= e($q['report_month']) ?>"><?= e(ServiceReportLookup::monthLabel((string) $q['report_month'])) ?></td>
                 <td><?= e($q['teacher_name']) ?></td>
-                <td><span class="fw-semibold"><?= e($q['room_code']) ?></span> <?= e($q['room_name']) ?></td>
+                <td><?= e($q['room_name']) ?></td>
                 <td class="text-end"><?= (int) $q['student_count'] ?></td>
                 <td class="small" data-order="<?= e((string) $q['last_submitted_at']) ?>"><?= e(thai_date((string) $q['last_submitted_at'])) ?>
                   <?php if ((int) $q['cycle_no'] > 1): ?><br><span class="badge text-bg-secondary">ส่งครั้งที่ <?= (int) $q['cycle_no'] ?></span><?php endif; ?>
@@ -83,7 +83,7 @@ foreach ($queue as $q) {
                 <?php [$al, $ac] = Review::ACTIONS[$h['action']]; ?>
                 <tr>
                   <td class="small"><?= e(thai_date((string) $h['created_at'])) ?></td>
-                  <td class="small"><a href="<?= e(url($base . '/assignments/' . (int) $h['assignment_id'])) ?>"><?= e($h['room_code']) ?></a> · <?= e($h['teacher_name']) ?><br><span class="text-muted"><?= e(ServiceReportLookup::monthLabel((string) $h['report_month'])) ?></span></td>
+                  <td class="small"><a href="<?= e(url($base . '/assignments/' . (int) $h['assignment_id'])) ?>"><?= e($h['room_name']) ?></a> · <?= e($h['teacher_name']) ?><br><span class="text-muted"><?= e(ServiceReportLookup::monthLabel((string) $h['report_month'])) ?></span></td>
                   <td class="small"><?= (int) $h['step'] ?></td>
                   <td><span class="badge text-bg-<?= e($ac) ?><?= $ac === 'warning' ? ' text-dark' : '' ?>"><?= e((int) $h['step'] === 3 && $h['action'] === 'passed' ? 'อนุมัติ' : $al) ?></span><?= (int) $h['via_delegation'] === 1 ? ' <span class="badge text-bg-light text-dark">ปฏิบัติแทน</span>' : '' ?></td>
                   <td><?= ServiceReportLookup::statusBadge((string) $h['report_status']) ?></td>

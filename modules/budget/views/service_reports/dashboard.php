@@ -107,7 +107,7 @@ $monthLabels = array_map(static fn (array $m): string => THAI_MONTHS_SHORT[(int)
     <div class="col-12 col-xl-6">
       <div class="card shadow-sm h-100">
         <div class="card-header fw-semibold"><i class="bi bi-door-open me-1"></i>เปรียบเทียบการส่งรายงานรายห้องบริการ</div>
-        <div class="card-body chart-box"><?= SvgChart::bars(array_map(static fn (array $r): string => $r['room_code'] . ' ' . $r['room_name'], $rooms), [
+        <div class="card-body chart-box"><?= SvgChart::bars(array_map(static fn (array $r): string => $r['room_name'], $rooms), [
             ['name' => 'ส่งแล้ว', 'values' => array_column($rooms, 'submitted'), 'color' => SvgChart::color(0)],
             ['name' => 'ยังไม่ส่ง', 'values' => array_column($rooms, 'not_submitted'), 'color' => SvgChart::color(3)],
         ], 'กราฟเปรียบเทียบการส่งรายงานรายห้องบริการ') ?></div>
@@ -130,7 +130,7 @@ $monthLabels = array_map(static fn (array $m): string => THAI_MONTHS_SHORT[(int)
             <?php foreach ($missing as $m): ?>
               <tr>
                 <td><?= e($m['teacher_name']) ?><?= $m['user_id'] === null ? ' <span class="badge text-bg-light text-dark border">ยังไม่มีบัญชีผู้ใช้</span>' : '' ?></td>
-                <td><a href="<?= e(url($base . '/assignments/' . (int) $m['assignment_id'])) ?>"><?= e($m['room_code']) ?></a> <?= e($m['room_name']) ?></td>
+                <td><a href="<?= e(url($base . '/assignments/' . (int) $m['assignment_id'])) ?>"><?= e($m['room_name']) ?></a></td>
                 <td data-order="<?= e($m['report_month']) ?>"><?= e(ServiceReportLookup::monthLabel((string) $m['report_month'])) ?></td>
                 <td data-order="<?= e($m['due_date']) ?>"><?= e(thai_date((string) $m['due_date'], false)) ?></td>
                 <td><?= ServiceReportLookup::statusBadge((string) $m['display_status']) ?></td>

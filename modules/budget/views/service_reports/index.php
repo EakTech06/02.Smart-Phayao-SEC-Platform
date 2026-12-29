@@ -30,6 +30,9 @@ $firstError = $errs !== [] ? (string) (array_values($errs)[0][0] ?? '') : '';
     <?php if ($reviewCount !== null): ?>
       <a href="<?= e(url($base . '/reviews')) ?>" class="btn btn-outline-primary"><i class="bi bi-clipboard-check me-1"></i>ตรวจสอบ/อนุมัติรายงาน<?php if ($reviewCount > 0): ?> <span class="badge text-bg-danger"><?= (int) $reviewCount ?></span><?php endif; ?></a>
     <?php endif; ?>
+    <?php if (ServiceReportLookup::canManageReports()): ?>
+      <a href="<?= e(url($base . '/reports/deleted')) ?>" class="btn btn-outline-secondary"><i class="bi bi-trash me-1"></i>รายงานที่ลบ</a>
+    <?php endif; ?>
     <?php if ($canManagePeriods): ?>
       <button type="button" class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#period-create" aria-expanded="<?= $firstError !== '' ? 'true' : 'false' ?>" aria-controls="period-create">
         <i class="bi bi-calendar-plus me-1"></i>สร้างรอบรายงาน
@@ -89,7 +92,7 @@ $firstError = $errs !== [] ? (string) (array_values($errs)[0][0] ?? '') : '';
           <?php foreach ($mine as $m): ?>
             <tr>
               <td class="fw-semibold"><?= e(ServiceReportLookup::monthLabel((string) $m['report_month'])) ?></td>
-              <td><?= e($m['room_code']) ?> <span class="text-muted"><?= e($m['room_name']) ?></span></td>
+              <td><?= e($m['room_name']) ?></td>
               <td class="text-end"><?= (int) $m['student_count'] ?></td>
               <td><?= e(thai_date((string) $m['due_date'], false)) ?></td>
               <td><?= ServiceReportLookup::statusBadge((string) $m['display_status']) ?>

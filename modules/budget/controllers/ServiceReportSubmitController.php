@@ -10,6 +10,7 @@ use Core\Flash;
 use Core\Response;
 use Modules\Budget\Services\ServiceReportAssignmentService;
 use Modules\Budget\Services\ServiceReportLookup;
+use Modules\Budget\Services\ServiceReportManageService;
 use Modules\Budget\Services\ServiceReportNotifier;
 use Modules\Budget\Services\ServiceReportReviewService;
 use Modules\Budget\Services\ServiceReportService;
@@ -37,7 +38,7 @@ final class ServiceReportSubmitController extends Controller
         }
 
         return $this->view('budget::service_reports/report', [
-            'title' => 'รายงาน ปว. ' . ServiceReportLookup::monthLabel((string) $a['report_month']) . ' · ' . $a['room_code'],
+            'title' => 'รายงาน ปว. ' . ServiceReportLookup::monthLabel((string) $a['report_month']) . ' · ' . $a['room_name'],
             'a' => $a,
             'report' => $report,
             'versions' => $versions,
@@ -58,6 +59,9 @@ final class ServiceReportSubmitController extends Controller
             'lastReturn' => $report !== null && $report['status'] === 'revision_required' ? ServiceReportReviewService::lastReturn((int) $report['id']) : null,
             'holders' => $report !== null && isset(ServiceReportReviewService::STEPS[(int) $report['current_step']]) ? ServiceReportReviewService::holders()[(int) $report['current_step']] : [],
             'reminders' => ServiceReportLookup::canManageAssignments() ? ServiceReportNotifier::historyFor((int) $a['id']) : [],
+            'canManageReports' => ServiceReportLookup::canManageReports(),
+            'openManage' => $this->request->query('manage', '') === '1',
+            'deletedReports' => ServiceReportLookup::canManageReports() ? ServiceReportManageService::deleted((int) $a['id']) : [],
         ]);
     }
 

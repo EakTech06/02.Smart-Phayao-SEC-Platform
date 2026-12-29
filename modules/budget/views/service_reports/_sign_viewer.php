@@ -8,7 +8,9 @@ use Modules\Academic\Services\SigningLookup;
  * @var string $viewerFile URL ของ PDF
  * @var array<int, array> $boxes
  * @var list<int> $editable ลำดับที่ลากได้ (ไม่ระบุ = ทั้ง 4) · $signed ลำดับที่ลงนามแล้ว · $previewOrder ลำดับที่เลื่อนไปหาเมื่อดูตัวอย่าง
+ * @var array|null $extras กรอบเพิ่มเติมของผู้ลงนาม (null = หน้านี้ไม่มี)
  */
+$extras ??= null;
 $editable ??= array_keys(ServiceReportLookup::SIGN_ORDERS);
 $signed ??= [];
 $previewOrder ??= 1;
@@ -45,6 +47,7 @@ $json = static fn (mixed $v): string => (string) json_encode($v, JSON_UNESCAPED_
     'labels' => ServiceReportLookup::SIGN_ORDERS,
     'minW' => SigningLookup::MIN_W,
     'minH' => SigningLookup::MIN_H,
+    'extras' => $extras === null ? null : $extras + ['minW' => ServiceReportLookup::EXTRA_MIN_W, 'minH' => ServiceReportLookup::EXTRA_MIN_H],
     'csrf' => csrf_token(),
 ]) ?></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>

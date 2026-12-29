@@ -9,6 +9,7 @@ use Modules\Budget\Services\ServiceReportLookup;
 /** @var string|null $asOf */
 /** @var bool $canManageAssignments */
 /** @var bool $canManagePeriods */
+/** @var bool $canManageReports */
 /** @var array $employees */
 /** @var array $rooms */
 
@@ -134,26 +135,25 @@ $employeeSelect = static function (string $id, string $name = 'employee_id') use
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0 js-datatable">
         <thead class="table-light"><tr>
-          <th>ห้องบริการ</th><th>ครูผู้รับผิดชอบ</th><th>ลักษณะ / สถานที่</th><th class="text-end">นักเรียน</th><th>ที่มา</th><th>สถานะรายงาน</th>
-          <?php if ($canManageAssignments): ?><th class="text-end">จัดการ</th><?php endif; ?>
+          <th>ห้องบริการ</th><th>ครูผู้รับผิดชอบ</th><th>ลักษณะการรับบริการ</th><th class="text-end">นักเรียน</th><th>สถานะรายงาน</th>
+          <?php if ($canManageAssignments || $canManageReports): ?><th class="text-end">จัดการ</th><?php endif; ?>
         </tr></thead>
         <tbody>
           <?php foreach ($assignments as $a): ?>
             <?php $aid = (int) $a['id']; $cancelled = $a['deleted_at'] !== null; $locked = $a['report_id'] !== null; ?>
             <tr class="<?= $cancelled ? 'table-secondary text-muted' : '' ?>">
-              <td><a href="<?= e(url($base . '/assignments/' . $aid)) ?>" class="fw-semibold"><?= e($a['room_code']) ?></a> <?= e($a['room_name']) ?></td>
+              <td><a href="<?= e(url($base . '/assignments/' . $aid)) ?>" class="fw-semibold"><?= e($a['room_name']) ?></a></td>
               <td><?= e($a['teacher_name']) ?><?php if ($a['teacher_position']): ?><br><span class="small text-muted"><?= e($a['teacher_position']) ?></span><?php endif; ?>
                 <?php if (!$cancelled && ($a['user_id'] === null || $a['user_status'] !== 'active')): ?><br><span class="badge text-bg-warning text-dark">ไม่มีบัญชีผู้ใช้</span><?php endif; ?>
               </td>
-              <td class="small"><?= e($a['type_name'] ?? '-') ?><?php if ($a['location_name']): ?><br><span class="text-muted"><?= e($a['location_name']) ?></span><?php endif; ?></td>
+              <td><?= e($a['type_name'] ?? '-') ?></td>
               <td class="text-end"><?= (int) $a['student_count'] ?></td>
-              <td class="small"><?= e(ServiceReportLookup::ASSIGNMENT_SOURCES[$a['source']] ?? $a['source']) ?>
-                <?php if ($a['reason']): ?><br><span class="text-muted" title="<?= e($a['reason']) ?>"><?= e(mb_strimwidth((string) $a['reason'], 0, 60, '…')) ?></span><?php endif; ?>
-              </td>
               <td><?= $cancelled ? '<span class="badge text-bg-dark">ยกเลิกแล้ว</span>' : ServiceReportLookup::statusBadge((string) $a['display_status']) ?></td>
-              <?php if ($canManageAssignments): ?>
+              <?php if ($canManageAssignments || $canManageReports): ?>
                 <td class="text-end text-nowrap">
-                  <?php if (!$cancelled && !$locked): ?>
+                  <?php if ($locked && $canManageReports): ?>
+                    <a href="<?= e(url($base . '/assignments/' . $aid . '?manage=1#manage')) ?>" class="btn btn-sm btn-outline-danger"><i class="bi bi-pencil-square me-1"></i>แก้ไข / ลบรายงาน</a>
+                  <?php elseif (!$cancelled && !$locked && $canManageAssignments): ?>
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#manage-<?= $aid ?>" aria-expanded="false" aria-controls="manage-<?= $aid ?>">เปลี่ยน/ยกเลิก</button>
                   <?php elseif ($locked): ?>
                     <span class="small text-muted" title="มีรายงานแล้ว ประวัติรายงานต้องไม่เปลี่ยน"><i class="bi bi-lock"></i></span>
@@ -173,7 +173,7 @@ $employeeSelect = static function (string $id, string $name = 'employee_id') use
     <?php if ($a['deleted_at'] !== null || $a['report_id'] !== null) { continue; } $aid = (int) $a['id']; ?>
     <div class="collapse mb-3" id="manage-<?= $aid ?>">
       <div class="card card-body shadow-sm border-secondary">
-        <div class="fw-semibold mb-2"><?= e($a['room_code'] . ' ' . $a['room_name']) ?> · <?= e($a['teacher_name']) ?></div>
+        <div class="fw-semibold mb-2"><?= e($a['room_name']) ?> · <?= e($a['teacher_name']) ?></div>
         <div class="row g-3">
           <form method="post" action="<?= e(url($base . '/assignments/' . $aid . '/teacher')) ?>" class="col-12 col-lg-7" data-confirm="เปลี่ยนครูผู้รับผิดชอบงานนี้? นักเรียนทั้งหมดของงานนี้จะย้ายไปยังครูคนใหม่">
             <?= csrf_field() ?><input type="hidden" name="_method" value="PUT">
@@ -202,7 +202,7 @@ $employeeSelect = static function (string $id, string $name = 'employee_id') use
         <label class="form-label small fw-semibold" for="add-room">ห้องบริการ</label>
         <select id="add-room" name="service_room_id" required class="form-select form-select-sm">
           <option value="">— เลือกห้อง —</option>
-          <?php foreach ($rooms as $r): ?><option value="<?= (int) $r['id'] ?>"><?= e($r['room_code'] . ' ' . $r['name_th']) ?></option><?php endforeach; ?>
+          <?php foreach ($rooms as $r): ?><option value="<?= (int) $r['id'] ?>"><?= e($r['name_th']) ?></option><?php endforeach; ?>
         </select>
       </div>
       <div class="col-12 col-lg"><label class="form-label small fw-semibold" for="add-reason">เหตุผล</label>

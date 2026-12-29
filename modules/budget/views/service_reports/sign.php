@@ -6,6 +6,7 @@ use Modules\Budget\Services\ServiceReportLookup;
 /** @var array $report */
 /** @var array $draft */
 /** @var array<int, array> $boxes */
+/** @var array $extras รูปแบบที่ประทับเพิ่มเติม (extrasForm) */
 /** @var string|null $problem */
 /** @var string $signerName */
 /** @var string $signerPosition */
@@ -20,14 +21,14 @@ $disabled = $problem === null ? '' : ' disabled';
 ?>
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
   <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">ข้อมูลการเข้ารับบริการ (ปว.)</a></li>
-  <li class="breadcrumb-item"><a href="<?= e(url($page)) ?>"><?= e(ServiceReportLookup::monthLabel((string) $a['report_month']) . ' · ' . $a['room_code']) ?></a></li>
+  <li class="breadcrumb-item"><a href="<?= e(url($page)) ?>"><?= e(ServiceReportLookup::monthLabel((string) $a['report_month']) . ' · ' . $a['room_name']) ?></a></li>
   <li class="breadcrumb-item active" aria-current="page">ลงนามและส่ง</li>
 </ol></nav>
 
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
   <div class="min-w-0">
     <h1 class="h4 mb-1">ลงนามและส่งรายงาน เดือน<?= e(ServiceReportLookup::monthLabel((string) $a['report_month'])) ?></h1>
-    <div class="small text-body-secondary text-break"><?= e($a['room_code'] . ' ' . $a['room_name']) ?> · <?= e($draft['original_name']) ?> (เวอร์ชัน <?= (int) $draft['version_no'] ?>)</div>
+    <div class="small text-body-secondary text-break"><?= e($a['room_name']) ?> · <?= e($draft['original_name']) ?> (เวอร์ชัน <?= (int) $draft['version_no'] ?>)</div>
   </div>
   <a href="<?= e(url($page)) ?>" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>กลับ / เปลี่ยนไฟล์</a>
 </div>
@@ -40,7 +41,7 @@ $disabled = $problem === null ? '' : ' disabled';
 
 <div class="row g-3 align-items-start">
   <div class="col-12 col-xl-8">
-    <?= \Core\View::render('budget::service_reports/_sign_viewer', ['viewerFile' => url($base . '/files/' . (int) $draft['id'] . '?inline=1'), 'boxes' => $boxes], null) ?>
+    <?= \Core\View::render('budget::service_reports/_sign_viewer', ['viewerFile' => url($base . '/files/' . (int) $draft['id'] . '?inline=1'), 'boxes' => $boxes, 'extras' => $extras], null) ?>
   </div>
   <div class="col-12 col-xl-4">
     <div class="alert alert-info small">ตรวจว่ากรอบทั้ง 4 ตรงกับช่องลงชื่อ ลากเพื่อย้ายได้ คุณลงนามในกรอบที่ 1 ส่วนกรอบที่ 2–4 เป็นของผู้ตรวจ</div>
@@ -56,6 +57,8 @@ $disabled = $problem === null ? '' : ' disabled';
         <div class="small text-body-secondary">ผู้ลงนาม</div>
         <div class="fw-semibold"><?= e($signerName) ?></div>
         <div class="small mb-3"><?= e($signerPosition) ?></div>
+        <?= \Core\View::render('core_admin::profile/_signature_style_select', [], null) ?>
+        <?= \Core\View::render('budget::service_reports/_sign_extras', ['extras' => $extras], null) ?>
 
         <div class="mb-3">
         <label class="form-label small fw-semibold" for="s-date">วันที่จัดทำรายงาน <span class="text-danger">*</span></label>

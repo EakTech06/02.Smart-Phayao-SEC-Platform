@@ -18,6 +18,16 @@ final class SignatureService
     private const MAX_W = 900;
     private const MAX_H = 360;
 
+    /** รูปแบบที่ประทับลงเอกสาร: รหัส => ชื่อที่แสดง */
+    public const STYLES = [
+        'signature' => 'เฉพาะลายเซ็น',
+        'name' => 'เฉพาะชื่อ-สกุล',
+        'position' => 'เฉพาะตำแหน่ง',
+        'signature_name' => 'ลายเซ็น + ชื่อ-สกุล',
+        'signature_name_position' => 'ลายเซ็น + ชื่อ-สกุล + ตำแหน่ง',
+    ];
+    public const DEFAULT_STYLE = 'signature';
+
     public static function baseDir(): string
     {
         return BASE_PATH . '/storage/signatures';
@@ -31,6 +41,39 @@ final class SignatureService
     public static function has(int $userId): bool
     {
         return self::find($userId) !== null;
+    }
+
+    /** รูปแบบที่ผู้ใช้เลือกไว้ในโปรไฟล์ */
+    public static function style(int $userId): string
+    {
+        $style = (string) Database::instance()->fetchColumn('SELECT signature_style FROM users WHERE id = ?', [$userId]);
+
+        return isset(self::STYLES[$style]) ? $style : self::DEFAULT_STYLE;
+    }
+
+    /** รูปแบบนี้ต้องใช้ภาพลายเซ็นหรือไม่ */
+    public static function needsImage(string $style): bool
+    {
+        return !in_array($style, ['name', 'position'], true);
+    }
+
+    /** พร้อมลงนาม: มีภาพลายเซ็น หรือเลือกรูปแบบที่ไม่ใช้ภาพ */
+    public static function ready(int $userId): bool
+    {
+        return !self::needsImage(self::style($userId)) || self::has($userId);
+    }
+
+    public static function saveStyle(int $userId, string $style): void
+    {
+        if (!isset(self::STYLES[$style])) {
+            throw new ValidationException(['signature_style' => ['กรุณาเลือกรูปแบบลายเซ็นจากรายการ']]);
+        }
+        $old = self::style($userId);
+        if ($old === $style) {
+            return;
+        }
+        Database::instance()->update('users', ['signature_style' => $style], ['id' => $userId]);
+        Audit::log('profile.signature_style_saved', 'core', 'users', $userId, ['signature_style' => $old], ['signature_style' => $style]);
     }
 
     /** ภาพจากการวาด: data URL ของ PNG จาก canvas */

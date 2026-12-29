@@ -56,7 +56,7 @@ $sel = static fn (string $key, int|string $value): string => (string) $filters[$
       <label class="form-label small" for="f-room">ห้องบริการ</label>
       <select id="f-room" name="service_room_id" class="form-select form-select-sm">
         <option value="0">ทั้งหมด</option>
-        <?php foreach ($options['rooms'] as $r): ?><option value="<?= (int) $r['id'] ?>"<?= $sel('service_room_id', (int) $r['id']) ?>><?= e($r['room_code'] . ' ' . $r['room_name']) ?></option><?php endforeach; ?>
+        <?php foreach ($options['rooms'] as $r): ?><option value="<?= (int) $r['id'] ?>"<?= $sel('service_room_id', (int) $r['id']) ?>><?= e($r['room_name']) ?></option><?php endforeach; ?>
       </select>
     </div>
     <div class="col-6 col-md-4 col-xl-3">

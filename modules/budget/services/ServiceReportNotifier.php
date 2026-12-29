@@ -66,6 +66,24 @@ final class ServiceReportNotifier
             'ผ่าน' . ServiceReportReviewService::STEPS[$next - 1]['label'] . 'แล้ว', false);
     }
 
+    /** ผู้ดูแลระบบอัปโหลดไฟล์แทนให้ (รายงานยังไม่ส่ง) */
+    public static function fileReplaced(int $reportId, string $reason): int
+    {
+        $r = self::report($reportId);
+
+        return $r === null ? 0 : self::send([(int) $r['user_id']], 'file_replaced', $r, ['version' => (int) $r['current_version']],
+            'ผู้ดูแลระบบเปลี่ยนไฟล์รายงาน ปว. ให้แล้ว: ' . self::subject($r), 'เหตุผล: ' . $reason . ' · ตรวจสอบไฟล์ แล้วลงนามและส่งรายงาน', true);
+    }
+
+    /** ผู้ดูแลระบบลบรายงาน */
+    public static function deleted(int $reportId, string $deletedAt, string $reason): int
+    {
+        $r = self::report($reportId, true);
+
+        return $r === null ? 0 : self::send([(int) $r['user_id']], 'deleted', $r, ['at' => $deletedAt],
+            'รายงาน ปว. ถูกลบโดยผู้ดูแลระบบ: ' . self::subject($r), 'เหตุผล: ' . $reason . ' · หากต้องส่งใหม่ เปิดหน้ารายงานแล้วอัปโหลดไฟล์อีกครั้ง', true);
+    }
+
     /** เรียกแจ้งเตือนโดยไม่ให้ข้อผิดพลาดกระทบงานหลัก */
     public static function safely(callable $fn): void
     {
@@ -146,6 +164,7 @@ final class ServiceReportNotifier
     public const ALERT_LABELS = [
         'new' => 'แจ้งผู้ตรวจ: มีรายงานใหม่', 'resubmitted' => 'แจ้งผู้ตรวจ: ส่งฉบับแก้ไข', 'next_step' => 'แจ้งผู้ตรวจลำดับถัดไป',
         'returned' => 'แจ้งครู: ส่งกลับแก้ไข', 'approved' => 'แจ้งครู: อนุมัติแล้ว',
+        'file_replaced' => 'แจ้งครู: ผู้ดูแลเปลี่ยนไฟล์', 'deleted' => 'แจ้งครู: ผู้ดูแลลบรายงาน',
         'd3' => 'เตือนก่อนครบกำหนด 3 วัน', 'd1' => 'เตือนก่อนครบกำหนด 1 วัน', 'd0' => 'เตือนวันครบกำหนด', 'overdue' => 'แจ้งเลยกำหนดส่ง',
         'overdue_summary' => 'สรุปผู้ยังไม่ส่ง', 'stale' => 'เตือนผู้ตรวจ: ค้างตรวจ', 'revision_stale' => 'เตือนครู: ยังไม่ส่งฉบับแก้ไข',
     ];
@@ -155,20 +174,20 @@ final class ServiceReportNotifier
         return self::ALERT_LABELS[$key] ?? (preg_match('/^d(\d+)$/', $key, $m) === 1 ? 'เตือนก่อนครบกำหนด ' . $m[1] . ' วัน' : $key);
     }
 
-    private static function report(int $reportId): ?array
+    private static function report(int $reportId, bool $withDeleted = false): ?array
     {
         return Database::instance()->fetch(
-            'SELECT r.*, a.room_code, a.room_name, a.teacher_name, p.report_month, p.due_date
+            'SELECT r.*, a.room_name, a.teacher_name, p.report_month, p.due_date
              FROM budget_service_reports r
              JOIN budget_service_report_assignments a ON a.id = r.assignment_id
              JOIN budget_service_report_periods p ON p.id = r.period_id
-             WHERE r.id = ? AND r.deleted_at IS NULL',
+             WHERE r.id = ?' . ($withDeleted ? '' : ' AND r.deleted_at IS NULL'),
             [$reportId]
         );
     }
 
     private static function subject(array $r): string
     {
-        return ServiceReportLookup::monthLabel((string) $r['report_month']) . ' · ' . $r['room_code'] . ' · ' . $r['teacher_name'];
+        return ServiceReportLookup::monthLabel((string) $r['report_month']) . ' · ' . $r['room_name'] . ' · ' . $r['teacher_name'];
     }
 }

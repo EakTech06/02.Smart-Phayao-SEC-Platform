@@ -119,7 +119,7 @@ final class SigningService
      * ตรวจตำแหน่งกรอบกับจำนวนหน้าของเอกสาร (ใช้ร่วมกับโมดูลอื่นที่ลงนามด้วยหน้าวางกรอบเดียวกัน)
      * @return array<int, array{page: int, x: float, y: float, w: float, h: float}>
      */
-    public static function cleanBoxesForPages(int $pageCount, array $input, array $orders): array
+    public static function cleanBoxesForPages(int $pageCount, array $input, array $orders, float $minW = SigningLookup::MIN_W, float $minH = SigningLookup::MIN_H, string $what = 'ลายเซ็นลำดับที่ '): array
     {
         $clean = [];
         foreach ($orders as $order) {
@@ -132,9 +132,9 @@ final class SigningService
             $y = (float) ($b['y'] ?? -1);
             $w = (float) ($b['w'] ?? 0);
             $h = (float) ($b['h'] ?? 0);
-            if ($page < 1 || $page > $pageCount || $w < SigningLookup::MIN_W || $h < SigningLookup::MIN_H
+            if ($page < 1 || $page > $pageCount || $w < $minW || $h < $minH
                 || $x < 0 || $y < 0 || $x + $w > 1.0001 || $y + $h > 1.0001 || !is_finite($x + $y + $w + $h)) {
-                throw new ValidationException(['boxes' => ['ตำแหน่งลายเซ็นลำดับที่ ' . $order . ' ไม่ถูกต้อง (ต้องอยู่ภายในหน้าเอกสาร)']]);
+                throw new ValidationException(['boxes' => ['ตำแหน่ง' . $what . $order . ' ไม่ถูกต้อง (ต้องอยู่ภายในหน้าเอกสาร)']]);
             }
             $clean[$order] = ['page' => $page, 'x' => round($x, 5), 'y' => round($y, 5), 'w' => round(min($w, 1 - $x), 5), 'h' => round(min($h, 1 - $y), 5)];
         }
@@ -205,7 +205,7 @@ final class SigningService
         if (($ctx['version']['mime_type'] ?? '') !== 'application/pdf') {
             return 'ไฟล์ฉบับล่าสุดไม่ใช่ PDF กรุณาอัปโหลดไฟล์ PDF ก่อนลงนาม';
         }
-        if (!SignatureService::has($userId)) {
+        if (!SignatureService::ready($userId)) {
             return 'ยังไม่มีภาพลายเซ็นในโปรไฟล์ กรุณาบันทึกลายเซ็นที่หน้าโปรไฟล์ก่อน';
         }
         if ($order > 1) {
@@ -495,12 +495,28 @@ final class SigningService
         return ResearchStorage::read($prev);
     }
 
+    /** ภาพที่ประทับในกรอบ ตามรูปแบบที่ผู้ลงนามเลือกในโปรไฟล์ (ใช้ร่วมกับรายงาน ปว.) · ผู้ลงนามและเวลาบันทึกในประวัติทุกรูปแบบ */
+    public static function stampImage(int $userId, string $name, string $position, float $wPt, float $hPt): \GdImage
+    {
+        $style = SignatureService::style($userId);
+        $image = null;
+        if (SignatureService::needsImage($style)) {
+            $image = SignatureService::image($userId)
+                ?? throw new ValidationException(['status' => ['อ่านภาพลายเซ็นไม่ได้ กรุณาบันทึกลายเซ็นใหม่ที่หน้าโปรไฟล์']]);
+        }
+        $lines = match ($style) {
+            'name' => [$name],
+            'position' => [$position],
+            'signature_name' => ['(' . $name . ')'],
+            'signature_name_position' => ['(' . $name . ')', $position],
+            default => [],
+        };
+
+        return StampRenderer::signatureBlock($image, $lines, $wPt, $hPt);
+    }
+
     private static function stamped(array $ctx, int $order, int $userId, array $boxes, ?array $footer): string
     {
-        $image = SignatureService::image($userId);
-        if ($image === null) {
-            throw new ValidationException(['status' => ['อ่านภาพลายเซ็นไม่ได้ กรุณาบันทึกลายเซ็นใหม่ที่หน้าโปรไฟล์']]);
-        }
         $box = $boxes[$order] ?? throw new ValidationException(['boxes' => ['ไม่พบตำแหน่งลายเซ็นลำดับที่ ' . $order]]);
         try {
             $stamper = new PdfStamper(self::sourceFor($ctx, $order));
@@ -508,8 +524,8 @@ final class SigningService
             $geo = $reader->pageGeometry((int) $box['page'] - 1);
             $wPt = $box['w'] * $geo['width'];
             $hPt = $box['h'] * $geo['height'];
-            // ประทับเฉพาะภาพลายเซ็น (ไม่มีชื่อ-สกุล ตำแหน่ง และวันเวลา) — ผู้ลงนามและเวลายังบันทึกในประวัติการลงนาม
-            $stamp = StampRenderer::signatureOnly($image, $wPt, $hPt);
+            [$name, $position] = self::signer($userId, $order);
+            $stamp = self::stampImage($userId, $name, $position, $wPt, $hPt);
             $items = [[
                 'page' => (int) $box['page'],
                 'x' => $box['x'], 'y' => $box['y'], 'w' => $box['w'], 'h' => $box['h'],

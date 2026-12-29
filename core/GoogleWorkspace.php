@@ -34,7 +34,8 @@ final class GoogleWorkspace
             throw new GoogleWorkspaceException('apps_script_url ต้องเป็น https://');
         }
 
-        $payloadJson = json_encode((object) $payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        // ห้ามใช้ JSON_UNESCAPED_UNICODE: computeHmacSha256Signature ของ Apps Script อ่านข้อความเป็น US-ASCII อักษรไทยจะทำให้ลายเซ็นไม่ตรง (\uXXXX ถอดกลับได้ค่าเดิม)
+        $payloadJson = json_encode((object) $payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $ts = time();
         $nonce = bin2hex(random_bytes(16));
         $sig = hash_hmac('sha256', "{$ts}.{$nonce}.{$action}.{$payloadJson}", (string) Config::get('google.shared_secret'));

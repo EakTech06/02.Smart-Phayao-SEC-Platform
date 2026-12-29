@@ -542,7 +542,8 @@ INSERT INTO permissions (code, module, resource, action, scope, description) VAL
 ('budget.service_reports.approve_all',            'budget', 'service_reports', 'approve',            'all',          'ปว.: อนุมัติขั้นสุดท้ายและลงนามลำดับที่ 4 (รองผู้อำนวยการสถานศึกษาฝ่ายบริหารงบประมาณ)'),
 ('budget.service_reports.export_all',             'budget', 'service_reports', 'export',             'all',          'ปว.: ส่งออกรายงานสถิติ PDF/Excel (เฉพาะข้อมูลที่มีสิทธิ์ดู)'),
 ('budget.service_reports.manage_periods_all',     'budget', 'service_reports', 'manage_periods',     'all',          'ปว.: จัดการรอบรายงาน กำหนดส่ง และตั้งค่า'),
-('budget.service_reports.manage_assignments_all', 'budget', 'service_reports', 'manage_assignments', 'all',          'ปว.: กำหนด/เปลี่ยนผู้รับผิดชอบรายงาน')
+('budget.service_reports.manage_assignments_all', 'budget', 'service_reports', 'manage_assignments', 'all',          'ปว.: กำหนด/เปลี่ยนผู้รับผิดชอบรายงาน'),
+('budget.service_reports.manage_reports_all',     'budget', 'service_reports', 'manage_reports',     'all',          'ปว.: แก้ไข ดึงกลับ ลบ และกู้คืนรายงานที่ครูส่ง')
 ON DUPLICATE KEY UPDATE description = VALUES(description);
 
 -- ผู้ดูแลระบบสูงสุด: ครบทุกสิทธิ์
@@ -554,7 +555,8 @@ WHERE r.code = 'super_admin';
 INSERT IGNORE INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN (
   'budget.service_reports.read_all', 'budget.service_reports.export_all',
-  'budget.service_reports.manage_periods_all', 'budget.service_reports.manage_assignments_all')
+  'budget.service_reports.manage_periods_all', 'budget.service_reports.manage_assignments_all',
+  'budget.service_reports.manage_reports_all')
 WHERE r.code = 'admin';
 
 -- ผู้อำนวยการ / รองผู้อำนวยการสถานศึกษา: ดูภาพรวมและส่งออก

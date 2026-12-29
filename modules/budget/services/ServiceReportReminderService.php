@@ -75,7 +75,7 @@ final class ServiceReportReminderService
         $db = Database::instance();
         $window = max([0, ...ServiceReportLookup::remindDays()]);
         $rows = $db->fetchAll(
-            "SELECT a.id AS assignment_id, a.period_id, a.employee_id, a.room_code, a.room_name, a.teacher_name,
+            "SELECT a.id AS assignment_id, a.period_id, a.employee_id, a.room_name, a.teacher_name,
                     COALESCE(a.user_id, (SELECT u.id FROM users u WHERE u.employee_id = a.employee_id AND u.status = 'active' AND u.deleted_at IS NULL ORDER BY u.id LIMIT 1)) AS user_id,
                     p.report_month, p.due_date, DATEDIFF(p.due_date, ?) AS days_left, r.id AS report_id
              FROM budget_service_report_assignments a
@@ -98,12 +98,12 @@ final class ServiceReportReminderService
             $ctx = ['period_id' => $row['period_id'], 'assignment_id' => $row['assignment_id']];
             if ($level === 'overdue') {
                 $overdueByPeriod[(int) $row['period_id']][] = $row;
-                $title = "เลยกำหนดส่งรายงาน ปว. เดือน{$month}: " . $row['room_code'];
+                $title = "เลยกำหนดส่งรายงาน ปว. เดือน{$month}: " . $row['room_name'];
                 $message = "ครบกำหนดส่งเมื่อ {$due} ยังส่งได้ แต่ระบบจะบันทึกว่าส่งล่าช้า";
             } else {
                 $days = (int) $row['days_left'];
-                $title = 'ใกล้ครบกำหนดส่งรายงาน ปว. (' . ($days === 0 ? 'วันนี้' : "อีก {$days} วัน") . "): เดือน{$month} · " . $row['room_code'];
-                $message = "ครบกำหนดส่ง {$due} · นักเรียนในความรับผิดชอบ " . $row['room_name'];
+                $title = 'ใกล้ครบกำหนดส่งรายงาน ปว. (' . ($days === 0 ? 'วันนี้' : "อีก {$days} วัน") . "): เดือน{$month} · " . $row['room_name'];
+                $message = "ครบกำหนดส่ง {$due}";
             }
             if ($row['user_id'] !== null) {
                 $sent += ServiceReportNotifier::send([(int) $row['user_id']], $level, $ctx, [], $title, $message, true);
@@ -137,7 +137,7 @@ final class ServiceReportReminderService
             return 0;
         }
         $rows = Database::instance()->fetchAll(
-            "SELECT r.*, a.room_code, a.teacher_name, p.report_month,
+            "SELECT r.*, a.room_name, a.teacher_name, p.report_month,
                     (SELECT MAX(rv.created_at) FROM budget_service_report_reviews rv WHERE rv.report_id = r.id AND rv.action <> 'opened') AS last_decision_at
              FROM budget_service_reports r
              JOIN budget_service_report_assignments a ON a.id = r.assignment_id
@@ -153,7 +153,7 @@ final class ServiceReportReminderService
             }
             $sent += ServiceReportNotifier::send(ServiceReportNotifier::reviewersOf($step, (int) $r['user_id']), 'stale', $r,
                 ['cycle' => (int) $r['cycle_no'], 'step' => $step],
-                'รายงาน ปว. ค้าง' . ServiceReportReviewService::STEPS[$step]['label'] . " {$wait} วัน: " . ServiceReportLookup::monthLabel((string) $r['report_month']) . ' · ' . $r['room_code'],
+                'รายงาน ปว. ค้าง' . ServiceReportReviewService::STEPS[$step]['label'] . " {$wait} วัน: " . ServiceReportLookup::monthLabel((string) $r['report_month']) . ' · ' . $r['room_name'],
                 'ครู ' . $r['teacher_name'], false);
         }
 
@@ -168,7 +168,7 @@ final class ServiceReportReminderService
             return 0;
         }
         $rows = Database::instance()->fetchAll(
-            "SELECT r.*, a.room_code, p.report_month FROM budget_service_reports r
+            "SELECT r.*, a.room_name, p.report_month FROM budget_service_reports r
              JOIN budget_service_report_assignments a ON a.id = r.assignment_id AND a.deleted_at IS NULL
              JOIN budget_service_report_periods p ON p.id = r.period_id AND p.deleted_at IS NULL AND p.status = 'open'
              WHERE r.deleted_at IS NULL AND r.status = 'revision_required' AND r.status_changed_at IS NOT NULL"
@@ -180,7 +180,7 @@ final class ServiceReportReminderService
                 continue;
             }
             $sent += ServiceReportNotifier::send([(int) $r['user_id']], 'revision_stale', $r, ['cycle' => (int) $r['cycle_no']],
-                'ยังไม่ส่งรายงาน ปว. ฉบับแก้ไข: ' . ServiceReportLookup::monthLabel((string) $r['report_month']) . ' · ' . $r['room_code'],
+                'ยังไม่ส่งรายงาน ปว. ฉบับแก้ไข: ' . ServiceReportLookup::monthLabel((string) $r['report_month']) . ' · ' . $r['room_name'],
                 "ถูกส่งกลับแก้ไขมาแล้ว {$days} วัน", true);
         }
 

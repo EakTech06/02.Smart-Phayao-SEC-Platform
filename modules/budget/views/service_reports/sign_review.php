@@ -10,6 +10,7 @@ use Modules\Budget\Services\ServiceReportReviewService as Review;
  * @var int $order
  * @var array<int, array> $signed ลายเซ็นของลำดับก่อนหน้า
  * @var array<int, array> $boxes
+ * @var array $extras รูปแบบที่ประทับเพิ่มเติม (extrasForm)
  * @var string|null $problem
  * @var string|null $unsetHost ที่อยู่ที่จะติดไปกับ QR เมื่อยังไม่ได้ตั้ง app.url
  * @var string $signerName
@@ -27,14 +28,14 @@ $disabled = $problem === null ? '' : ' disabled';
 ?>
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
   <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">ข้อมูลการเข้ารับบริการ (ปว.)</a></li>
-  <li class="breadcrumb-item"><a href="<?= e(url($page)) ?>"><?= e(ServiceReportLookup::monthLabel((string) $a['report_month']) . ' · ' . $a['room_code']) ?></a></li>
+  <li class="breadcrumb-item"><a href="<?= e(url($page)) ?>"><?= e(ServiceReportLookup::monthLabel((string) $a['report_month']) . ' · ' . $a['room_name']) ?></a></li>
   <li class="breadcrumb-item active" aria-current="page">ตรวจและลงนาม</li>
 </ol></nav>
 
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
   <div class="min-w-0">
     <h1 class="h4 mb-1"><?= $final ? 'อนุมัติและลงนาม' : 'ตรวจและลงนาม' ?>รายงาน เดือน<?= e(ServiceReportLookup::monthLabel((string) $a['report_month'])) ?></h1>
-    <div class="small text-body-secondary text-break"><?= e($a['room_code'] . ' ' . $a['room_name'] . ' · ' . $a['teacher_name']) ?> · เวอร์ชัน <?= (int) $version['version_no'] ?></div>
+    <div class="small text-body-secondary text-break"><?= e($a['room_name'] . ' · ' . $a['teacher_name']) ?> · เวอร์ชัน <?= (int) $version['version_no'] ?></div>
   </div>
   <a href="<?= e(url($page)) ?>#review" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>กลับ / ส่งกลับแก้ไข</a>
 </div>
@@ -51,7 +52,7 @@ $disabled = $problem === null ? '' : ' disabled';
   <div class="col-12 col-xl-8">
     <?= \Core\View::render('budget::service_reports/_sign_viewer', [
         'viewerFile' => url($base . '/signed/' . (int) $signed[$order - 1]['id'] . '?inline=1'), 'boxes' => $boxes,
-        'editable' => [$order], 'signed' => array_keys($signed), 'previewOrder' => $order,
+        'editable' => [$order], 'signed' => array_keys($signed), 'previewOrder' => $order, 'extras' => $extras,
     ], null) ?>
   </div>
   <div class="col-12 col-xl-4">
@@ -73,6 +74,8 @@ $disabled = $problem === null ? '' : ' disabled';
         <div class="small text-body-secondary">ผู้ลงนาม</div>
         <div class="fw-semibold"><?= e($signerName) ?></div>
         <div class="small mb-3"><?= e($signerPosition) ?></div>
+        <?= \Core\View::render('core_admin::profile/_signature_style_select', [], null) ?>
+        <?= \Core\View::render('budget::service_reports/_sign_extras', ['extras' => $extras], null) ?>
 
         <div class="mb-3">
           <label class="form-label small fw-semibold" for="s-comment">ความคิดเห็น <span class="text-body-secondary fw-normal">(ไม่บังคับ)</span></label>

@@ -25,7 +25,7 @@ use Modules\CoreAdmin\Services\SignatureService;
  *
  * - ตำแหน่งกรอบ: ค่าเริ่มต้นจากผู้ดูแล (settings) → คัดลอกให้ไฟล์แต่ละเวอร์ชันตอนอัปโหลด → ครูปรับได้ก่อนส่ง
  * - ไฟล์ต้นฉบับเก็บไว้เสมอ ฉบับที่ลงนามเป็นไฟล์ใหม่บน Google Shared Drive (FileService) ไม่เก็บบนโฮสต์
- * - ใช้ส่วนกลางร่วมกับงานวิจัย: ภาพลายเซ็น (SignatureService) การประทับ (PdfStamper/StampRenderer) การยืนยันรหัสผ่าน
+ * - ใช้ส่วนกลางร่วมกับงานวิจัย: ภาพลายเซ็น (SignatureService) การประทับ (PdfStamper/SigningService::stampImage) การยืนยันรหัสผ่าน
  */
 final class ServiceReportSigningService
 {
@@ -87,9 +87,87 @@ final class ServiceReportSigningService
         if ($clean === []) {
             throw new ValidationException(['boxes' => ['ไม่พบตำแหน่งกรอบลายเซ็นที่ส่งมา']]);
         }
-        self::storeBoxes((int) $draft['id'], $clean);
+        self::storeBoxes((int) $draft['id'], $clean + self::boxes($draft));
+        self::storeExtras($draft, 1, self::cleanExtras(self::contentOf((int) $draft['file_id']), $input));
         Audit::log('budget.report.sign_boxes_saved', ServiceReportLookup::MODULE, 'budget_service_reports', (int) $draft['report_id'], null,
             ['version_no' => (int) $draft['version_no'], 'orders' => array_keys($clean)]);
+    }
+
+    // ---------------------------------------------------------------- รูปแบบที่ประทับเพิ่มเติม (ชื่อ-สกุล / ตำแหน่ง / วันที่)
+
+    /**
+     * ข้อมูลสำหรับช่องเลือกในหน้าลงนาม
+     * ยังไม่เคยเลือกในไฟล์นี้ = เสนอค่าที่ผู้ลงนามใช้ครั้งล่าสุดในลำดับเดียวกัน (ประทับจริงเฉพาะที่หน้าลงนามส่งมาหรือบันทึกไว้แล้ว)
+     * @param array{0: string, 1: string} $signer
+     * @return array{items: array<string, array{label: string, text: string}>, boxes: array<string, array>, order: int}
+     */
+    public static function extrasForm(array $version, int $order, int $userId, array $signer): array
+    {
+        $boxes = self::savedExtras((int) $version['id'], $order);
+        if ($boxes === null) {
+            $last = Database::instance()->fetchColumn(
+                'SELECT extras FROM budget_service_report_sign_boxes WHERE sign_order = ? AND updated_by = ? AND extras IS NOT NULL ORDER BY updated_at DESC, id DESC LIMIT 1',
+                [$order, $userId]);
+            $boxes = self::decodeExtras($last);
+            $boxes = $boxes === [] ? [] : self::resolve($boxes, self::pageCount(self::contentOf((int) $version['file_id'])));
+        }
+        $items = [];
+        foreach (self::extraTexts($signer) as $kind => $text) {
+            $items[$kind] = ['label' => ServiceReportLookup::SIGN_EXTRAS[$kind], 'text' => $text];
+            if ($text === '') {
+                unset($boxes[$kind]);
+            }
+        }
+
+        return ['items' => $items, 'boxes' => $boxes, 'order' => $order];
+    }
+
+    /** @return array<string, string> ข้อความที่ประทับจริง (ชื่อและตำแหน่งค่าเดียวกับประวัติการลงนาม วันที่เป็นวันที่ลงนามเสมอ) */
+    private static function extraTexts(array $signer): array
+    {
+        return ['name' => trim($signer[0]), 'position' => trim($signer[1]), 'date' => thai_date(date('Y-m-d'), false, true)];
+    }
+
+    /** @return array<string, array>|null กรอบเพิ่มเติมที่ส่งมา (null = ไม่ได้ส่งช่องนี้มา ใช้ค่าที่บันทึกไว้) */
+    private static function cleanExtras(string $pdf, array $input): ?array
+    {
+        if (!is_array($input['extras'] ?? null)) {
+            return null;
+        }
+
+        return $input['extras'] === [] ? [] : SigningService::cleanBoxesForPages(self::pageCount($pdf), $input['extras'], array_keys(ServiceReportLookup::SIGN_EXTRAS),
+            ServiceReportLookup::EXTRA_MIN_W, ServiceReportLookup::EXTRA_MIN_H, 'กรอบเพิ่มเติม ');
+    }
+
+    /** @return array<string, array>|null null = ยังไม่เคยเลือก */
+    private static function savedExtras(int $reportFileId, int $order): ?array
+    {
+        $raw = Database::instance()->fetchColumn('SELECT extras FROM budget_service_report_sign_boxes WHERE report_file_id = ? AND sign_order = ?', [$reportFileId, $order]);
+
+        return is_string($raw) ? self::decodeExtras($raw) : null;
+    }
+
+    private static function decodeExtras(mixed $raw): array
+    {
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        $out = [];
+        foreach (array_keys(ServiceReportLookup::SIGN_EXTRAS) as $kind) {
+            $b = is_array($data) ? ($data[$kind] ?? null) : null;
+            if (is_array($b) && isset($b['page'], $b['x'], $b['y'], $b['w'], $b['h'])) {
+                $out[$kind] = self::box($b);
+            }
+        }
+
+        return $out;
+    }
+
+    /** บันทึกกรอบเพิ่มเติมของลำดับหนึ่ง (แถวกรอบลายเซ็นต้องมีอยู่แล้ว) · null = ไม่ได้ส่งมา คงค่าเดิม */
+    private static function storeExtras(array $version, int $order, ?array $extras): void
+    {
+        if ($extras !== null) {
+            Database::instance()->query('UPDATE budget_service_report_sign_boxes SET extras = ?, updated_by = ? WHERE report_file_id = ? AND sign_order = ?',
+                [json_encode((object) $extras, JSON_THROW_ON_ERROR), Auth::id(), (int) $version['id'], $order]);
+        }
     }
 
     // ---------------------------------------------------------------- ค่าเริ่มต้นของผู้ดูแล
@@ -175,7 +253,7 @@ final class ServiceReportSigningService
     /** เหตุที่ผู้ใช้ยังลงนามไม่ได้ (null = พร้อม) */
     public static function problem(int $userId): ?string
     {
-        return SignatureService::has($userId) ? null : 'ยังไม่มีภาพลายเซ็นในโปรไฟล์ กรุณาบันทึกลายเซ็นที่หน้าโปรไฟล์ก่อน';
+        return SignatureService::ready($userId) ? null : 'ยังไม่มีภาพลายเซ็นในโปรไฟล์ กรุณาบันทึกลายเซ็นที่หน้าโปรไฟล์ก่อน';
     }
 
     /** @return array{0: string, 1: string} ชื่อ-สกุล และตำแหน่งของครูจากข้อมูลบุคลากร */
@@ -193,26 +271,30 @@ final class ServiceReportSigningService
         $userId = (int) Auth::id();
         self::assertReady($userId);
         $boxes = self::cleanDraftBoxes($draft, $boxInput) + self::boxes($draft);
+        $pdf = self::contentOf((int) $draft['file_id']);
 
-        return self::stamp(self::contentOf((int) $draft['file_id']), $boxes[1], $userId);
+        return self::stamp($pdf, $boxes[1], $userId, self::teacherSigner($userId), null, self::cleanExtras($pdf, $boxInput) ?? self::savedExtras((int) $draft['id'], 1) ?? []);
     }
 
     /**
      * ลงนามลำดับ 1 ของร่าง: ยืนยันรหัสผ่าน → ประทับ → เก็บไฟล์ใหม่บน Drive (ยังไม่บันทึกแถวลายเซ็น)
      * ผู้เรียกบันทึกลายเซ็นด้วย record() ในธุรกรรมเดียวกับการเปลี่ยนสถานะ และเรียก discard() เมื่อธุรกรรมล้มเหลว
-     * @return array{file: array, name: string, position: string}
+     * @return array{file: array, name: string, position: string, extras: list<string>}
      */
     public static function signDraft(array $assignment, array $draft, array $boxInput, #[\SensitiveParameter] string $password): array
     {
         $userId = (int) Auth::id();
         self::assertReady($userId);
         // บันทึกตำแหน่งก่อนตรวจรหัสผ่าน: ใส่รหัสผิดแล้วตำแหน่งที่จัดไว้ไม่หาย
+        $pdf = self::contentOf((int) $draft['file_id']);
         self::storeBoxes((int) $draft['id'], self::cleanDraftBoxes($draft, $boxInput) + self::boxes($draft));
+        self::storeExtras($draft, 1, self::cleanExtras($pdf, $boxInput));
         SigningService::confirmPassword($userId, $password, 'budget.report.sign_password_failed', ServiceReportLookup::MODULE);
         [$name, $position] = self::teacherSigner($userId);
-        $bytes = self::stamp(self::contentOf((int) $draft['file_id']), self::boxes($draft)[1], $userId);
+        $extras = self::savedExtras((int) $draft['id'], 1) ?? [];
+        $bytes = self::stamp($pdf, self::boxes($draft)[1], $userId, [$name, $position], null, $extras);
 
-        return ['file' => self::storeSigned($bytes, $assignment, $draft, 1), 'name' => $name, 'position' => $position];
+        return ['file' => self::storeSigned($bytes, $assignment, $draft, 1), 'name' => $name, 'position' => $position, 'extras' => array_keys($extras)];
     }
 
     // ---------------------------------------------------------------- ผู้ตรวจลงนามลำดับ 2-4
@@ -266,28 +348,33 @@ final class ServiceReportSigningService
         self::assertReviewReady($ctx, $userId);
         $box = self::cleanReviewBox($ctx, $boxInput)[$ctx['order']] ?? self::boxes($ctx['version'])[$ctx['order']];
 
-        return self::stamp(self::reviewSource($ctx), $box, $userId, $ctx['order'] === 4
-            ? ['doc_no' => 'ตัวอย่าง', 'url' => SigningService::verifyUrl(str_repeat('0', 32), self::VERIFY_PATH)] : null);
+        $pdf = self::reviewSource($ctx);
+
+        return self::stamp($pdf, $box, $userId, self::reviewerSigner($ctx['order'], $userId), $ctx['order'] === 4
+            ? ['doc_no' => 'ตัวอย่าง', 'url' => SigningService::verifyUrl(str_repeat('0', 32), self::VERIFY_PATH)] : null,
+            self::cleanExtras($pdf, $boxInput) ?? self::savedExtras((int) $ctx['version']['id'], $ctx['order']) ?? []);
     }
 
     /**
      * ผู้ตรวจลงนามต่อจากไฟล์ของลำดับก่อนหน้า (ผู้เรียกบันทึกด้วย record() ในธุรกรรมผลการตรวจ / discard() เมื่อล้มเหลว)
      * @param array{doc_no: string, verify_token: string}|null $document ลำดับ 4: เลขที่จองไว้ภายใต้ withDocumentNumber()
-     * @return array{file: array, name: string, position: string, via_delegation: int}
+     * @return array{file: array, name: string, position: string, via_delegation: int, extras: list<string>}
      */
     public static function signReview(array $ctx, ?array $document): array
     {
         $userId = (int) Auth::id();
         $order = $ctx['order'];
         [$name, $position, $delegated] = self::reviewerSigner($order, $userId);
-        $bytes = self::stamp(self::reviewSource($ctx), self::boxes($ctx['version'])[$order], $userId, $document === null ? null
-            : ['doc_no' => $document['doc_no'], 'url' => SigningService::verifyUrl($document['verify_token'], self::VERIFY_PATH)]);
+        $extras = self::savedExtras((int) $ctx['version']['id'], $order) ?? [];
+        $bytes = self::stamp(self::reviewSource($ctx), self::boxes($ctx['version'])[$order], $userId, [$name, $position], $document === null ? null
+            : ['doc_no' => $document['doc_no'], 'url' => SigningService::verifyUrl($document['verify_token'], self::VERIFY_PATH)], $extras);
 
         return [
             'file' => self::storeSigned($bytes, $ctx['assignment'], $ctx['version'], $order, $document['doc_no'] ?? null),
             'name' => $name,
             'position' => $position,
             'via_delegation' => $delegated ? 1 : 0,
+            'extras' => array_keys($extras),
         ];
     }
 
@@ -302,7 +389,9 @@ final class ServiceReportSigningService
     {
         $userId = (int) Auth::id();
         self::assertReviewReady($ctx, $userId);
-        self::storeBoxes((int) $ctx['version']['id'], self::cleanReviewBox($ctx, $boxInput));
+        $order = $ctx['order'];
+        self::storeBoxes((int) $ctx['version']['id'], self::cleanReviewBox($ctx, $boxInput) + [$order => self::boxes($ctx['version'])[$order]]);
+        self::storeExtras($ctx['version'], $order, self::cleanExtras(self::reviewSource($ctx), $boxInput));
         SigningService::confirmPassword($userId, $password, 'budget.report.sign_password_failed', ServiceReportLookup::MODULE);
     }
 
@@ -360,7 +449,8 @@ final class ServiceReportSigningService
             'signed_at' => Database::now(),
         ]);
         Audit::log('budget.report.signed', ServiceReportLookup::MODULE, 'budget_service_reports', (int) $draft['report_id'], null,
-            ['order' => $order, 'version_no' => (int) $draft['version_no'], 'cycle_no' => $cycle, 'signature_id' => $id, 'checksum' => (string) $signed['file']['checksum_sha256']]);
+            ['order' => $order, 'version_no' => (int) $draft['version_no'], 'cycle_no' => $cycle, 'signature_id' => $id, 'checksum' => (string) $signed['file']['checksum_sha256'],
+                'extras' => $signed['extras'] ?? []]);
 
         return $id;
     }
@@ -387,7 +477,7 @@ final class ServiceReportSigningService
             return null;
         }
         $r = Database::instance()->fetch(
-            "SELECT r.id, r.doc_no, r.approved_at, r.current_file_id, a.room_code, a.room_name, p.report_month, f.checksum_sha256
+            "SELECT r.id, r.doc_no, r.approved_at, r.current_file_id, a.room_name, p.report_month, f.checksum_sha256
              FROM budget_service_reports r
              JOIN budget_service_report_assignments a ON a.id = r.assignment_id
              JOIN budget_service_report_periods p ON p.id = r.period_id
@@ -402,7 +492,7 @@ final class ServiceReportSigningService
 
         return [
             'doc_no' => $r['doc_no'], 'doc_type' => ServiceReportLookup::DOC_LABEL,
-            'title' => 'เดือน' . ServiceReportLookup::monthLabel((string) $r['report_month']) . ' · ' . $r['room_code'] . ' ' . $r['room_name'],
+            'title' => 'เดือน' . ServiceReportLookup::monthLabel((string) $r['report_month']) . ' · ' . $r['room_name'],
             'owner_name' => $signatures[0]['signer_name'] ?? '-', 'approved_at' => $r['approved_at'], 'revoked_at' => null,
             'checksum_sha256' => $r['checksum_sha256'], 'signatures' => $signatures,
         ];
@@ -498,21 +588,31 @@ final class ServiceReportSigningService
         return FileService::storePdf($bytes, $docNo !== null ? $docNo . '.pdf' : pathinfo((string) $version['original_name'], PATHINFO_FILENAME) . "_ลงนาม{$order}.pdf", [
             'module' => ServiceReportLookup::MODULE, 'ref_type' => ServiceReportService::REF_TYPE, 'ref_id' => (int) $version['report_id'], 'visibility' => 'private',
             'department_id' => $assignment['department_id'] !== null ? (int) $assignment['department_id'] : null,
-            'title' => 'รายงาน ปว. ' . ServiceReportLookup::monthLabel((string) $assignment['report_month']) . ' ' . $assignment['room_code']
+            'title' => 'รายงาน ปว. ' . ServiceReportLookup::monthLabel((string) $assignment['report_month']) . ' ' . $assignment['room_name']
                 . ($docNo !== null ? ' ' . $docNo : " (ลงนามลำดับ {$order})"),
         ]);
     }
 
-    /** @param array{doc_no: string, url: string}|null $footer เลขที่เอกสาร + QR ท้ายหน้าสุดท้าย (ลำดับ 4) */
-    private static function stamp(string $pdf, array $box, int $userId, ?array $footer = null): string
+    /**
+     * @param array{0: string, 1: string} $signer ชื่อ-สกุล และตำแหน่งที่ประทับ (ค่าเดียวกับประวัติการลงนาม)
+     * @param array{doc_no: string, url: string}|null $footer เลขที่เอกสาร + QR ท้ายหน้าสุดท้าย (ลำดับ 4)
+     * @param array<string, array> $extras กรอบข้อความเพิ่มเติม (name/position/date => กรอบ)
+     */
+    private static function stamp(string $pdf, array $box, int $userId, array $signer, ?array $footer = null, array $extras = []): string
     {
-        $image = SignatureService::image($userId)
-            ?? throw new ValidationException(['signature' => ['อ่านภาพลายเซ็นไม่ได้ กรุณาบันทึกลายเซ็นใหม่ที่หน้าโปรไฟล์']]);
         try {
             $stamper = new PdfStamper($pdf);
             $geo = $stamper->reader()->pageGeometry($box['page'] - 1);
 
-            $items = [$box + ['image' => StampRenderer::signatureOnly($image, $box['w'] * $geo['width'], $box['h'] * $geo['height'])]];
+            $items = [$box + ['image' => SigningService::stampImage($userId, $signer[0], $signer[1], $box['w'] * $geo['width'], $box['h'] * $geo['height'])]];
+            $texts = self::extraTexts($signer);
+            foreach ($extras as $kind => $b) {
+                if ($texts[$kind] === '') {
+                    throw new ValidationException(['boxes' => ['ไม่มีข้อมูล' . ServiceReportLookup::SIGN_EXTRAS[$kind] . 'ของผู้ลงนามในระบบ กรุณาเอารายการนี้ออกจากรูปแบบที่ประทับเพิ่มเติม']]);
+                }
+                $g = $stamper->reader()->pageGeometry($b['page'] - 1);
+                $items[] = $b + ['image' => StampRenderer::signatureBlock(null, [$texts[$kind]], $b['w'] * $g['width'], $b['h'] * $g['height'], 36.0)];
+            }
             if ($footer !== null) {
                 array_push($items, ...SigningService::footerItems($stamper->reader(), $footer, ServiceReportLookup::DOC_LABEL));
             }
