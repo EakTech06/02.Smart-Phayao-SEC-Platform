@@ -537,7 +537,7 @@ INSERT INTO permissions (code, module, resource, action, scope, description) VAL
 ('budget.service_reports.read_service_unit',      'budget', 'service_reports', 'read',               'service_unit', 'ปว.: ดู/ดาวน์โหลดรายงานของหน่วยบริการที่สังกัดและหน่วยย่อย'),
 ('budget.service_reports.read_all',               'budget', 'service_reports', 'read',               'all',          'ปว.: ดู/ดาวน์โหลดรายงานทั้งหมด Dashboard ผู้บริหารและรายงานสถิติ'),
 ('budget.service_reports.submit_own',             'budget', 'service_reports', 'submit',             'own',          'ปว.: อัปโหลดและส่งรายงานของตนเองตามงานที่ได้รับมอบหมาย'),
-('budget.service_reports.review1_all',            'budget', 'service_reports', 'review1',            'all',          'ปว.: ตรวจสอบลำดับที่ 1 และลงนามลำดับที่ 2 (หัวหน้างานวิจัยและพัฒนานวัตกรรม)'),
+('budget.service_reports.review1_all',            'budget', 'service_reports', 'review1',            'all',          'ปว.: ตรวจสอบลำดับที่ 1 และลงนามลำดับที่ 2 (หัวหน้างานศูนย์ข้อมูลและระบบสารสนเทศ)'),
 ('budget.service_reports.review2_all',            'budget', 'service_reports', 'review2',            'all',          'ปว.: ตรวจสอบลำดับที่ 2 และลงนามลำดับที่ 3 (หัวหน้าฝ่ายบริหารงบประมาณ)'),
 ('budget.service_reports.approve_all',            'budget', 'service_reports', 'approve',            'all',          'ปว.: อนุมัติขั้นสุดท้ายและลงนามลำดับที่ 4 (รองผู้อำนวยการสถานศึกษาฝ่ายบริหารงบประมาณ)'),
 ('budget.service_reports.export_all',             'budget', 'service_reports', 'export',             'all',          'ปว.: ส่งออกรายงานสถิติ PDF/Excel (เฉพาะข้อมูลที่มีสิทธิ์ดู)'),

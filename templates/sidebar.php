@@ -49,7 +49,7 @@ $groups = [
         ['url' => '/personnel', 'icon' => 'people', 'label' => 'ข้อมูลบุคลากร', 'show' => $beyondOwn('core.employees')],
     ]],
     'budget' => ['label' => 'ฝ่ายบริหารงบประมาณ', 'icon' => 'cash-coin', 'items' => [
-        ['url' => '/budget/service-reports', 'icon' => 'file-earmark-check', 'label' => 'รายงานผลการเข้ารับบริการ (ปว.)', 'show' => $budgetOn && Rbac::canAny([
+        ['url' => '/budget/service-reports', 'icon' => 'file-earmark-check', 'label' => 'ข้อมูลการเข้ารับบริการ (ปว.)', 'show' => $budgetOn && Rbac::canAny([
             'budget.service_reports.read_own', 'budget.service_reports.read_department', 'budget.service_reports.read_service_unit',
             'budget.service_reports.read_all', 'budget.service_reports.manage_periods_all', 'budget.service_reports.manage_assignments_all',
             'budget.service_reports.review1_all', 'budget.service_reports.review2_all', 'budget.service_reports.approve_all'])],

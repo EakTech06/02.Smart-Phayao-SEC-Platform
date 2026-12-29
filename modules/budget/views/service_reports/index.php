@@ -19,7 +19,7 @@ $firstError = $errs !== [] ? (string) (array_values($errs)[0][0] ?? '') : '';
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
-    <h1 class="h4 mb-0">รายงานผลการเข้ารับบริการ (ปว.)</h1>
+    <h1 class="h4 mb-0">ข้อมูลการเข้ารับบริการ (ปว.)</h1>
     <span class="small text-muted">ฝ่ายบริหารงบประมาณ · ส่งรายงานรายเดือน ภายในวันที่ <?= (int) ServiceReportLookup::dueDay() ?> ของเดือนถัดไป</span>
     <?php if ($scope !== null): ?><span class="badge text-bg-secondary ms-1">ขอบเขตข้อมูล: <?= e($scopeLabels[$scope] ?? '-') ?></span><?php endif; ?>
   </div>

@@ -28,7 +28,7 @@ $cards = [
 $monthLabels = array_map(static fn (array $m): string => THAI_MONTHS_SHORT[(int) substr($m['month'], 5, 2)] . ' ' . substr((string) ((int) substr($m['month'], 0, 4) + 543), 2), $months);
 ?>
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
-  <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">รายงานผลการเข้ารับบริการ (ปว.)</a></li>
+  <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">ข้อมูลการเข้ารับบริการ (ปว.)</a></li>
   <li class="breadcrumb-item active" aria-current="page">Dashboard</li>
 </ol></nav>
 

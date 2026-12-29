@@ -41,7 +41,7 @@ $signedUrl = static fn (int $id, bool $inline = false): string => url($base . '/
 $fileUrl = static fn (int $id, bool $inline = false): string => url($base . '/files/' . $id . ($inline ? '?inline=1' : ''));
 ?>
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
-  <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">รายงานผลการเข้ารับบริการ (ปว.)</a></li>
+  <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">ข้อมูลการเข้ารับบริการ (ปว.)</a></li>
   <?php if ($canSeePeriod): ?><li class="breadcrumb-item"><a href="<?= e(url($base . '/periods/' . (int) $a['period_id'])) ?>"><?= e($monthLabel) ?></a></li><?php endif; ?>
   <li class="breadcrumb-item active" aria-current="page"><?= e($a['room_code']) ?></li>
 </ol></nav>

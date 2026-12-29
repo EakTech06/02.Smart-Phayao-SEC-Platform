@@ -13,7 +13,7 @@ $errs = errors();
 $firstError = $errs !== [] ? (string) (array_values($errs)[0][0] ?? '') : '';
 ?>
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
-  <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">รายงานผลการเข้ารับบริการ (ปว.)</a></li>
+  <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">ข้อมูลการเข้ารับบริการ (ปว.)</a></li>
   <li class="breadcrumb-item"><a href="<?= e(url($base . '/settings')) ?>">ตั้งค่า</a></li>
   <li class="breadcrumb-item active" aria-current="page">ตำแหน่งลายเซ็น</li>
 </ol></nav>

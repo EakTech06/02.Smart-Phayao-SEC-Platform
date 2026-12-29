@@ -36,7 +36,7 @@ $employeeSelect = static function (string $id, string $name = 'employee_id') use
 };
 ?>
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
-  <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">รายงานผลการเข้ารับบริการ (ปว.)</a></li>
+  <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">ข้อมูลการเข้ารับบริการ (ปว.)</a></li>
   <li class="breadcrumb-item active" aria-current="page"><?= e($monthLabel) ?></li>
 </ol></nav>
 

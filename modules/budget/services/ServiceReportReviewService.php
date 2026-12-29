@@ -27,7 +27,7 @@ use Core\Rbac;
 final class ServiceReportReviewService
 {
     public const STEPS = [
-        1 => ['permission' => 'budget.service_reports.review1_all', 'label' => 'ตรวจสอบลำดับที่ 1', 'holder' => 'หัวหน้างานวิจัยและพัฒนานวัตกรรม',
+        1 => ['permission' => 'budget.service_reports.review1_all', 'label' => 'ตรวจสอบลำดับที่ 1', 'holder' => 'หัวหน้างานศูนย์ข้อมูลและระบบสารสนเทศ',
             'pass_label' => 'ผ่านและลงนาม', 'pass_to' => 'reviewed'],
         2 => ['permission' => 'budget.service_reports.review2_all', 'label' => 'ตรวจสอบลำดับที่ 2', 'holder' => 'หัวหน้าฝ่ายบริหารงบประมาณ',
             'pass_label' => 'ผ่านและลงนาม', 'pass_to' => 'pending_final_approval'],

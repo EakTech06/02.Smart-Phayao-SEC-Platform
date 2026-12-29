@@ -124,7 +124,7 @@ final class ServiceReportAdminController extends Controller
     public function settings(): Response
     {
         return $this->view('budget::service_reports/settings', [
-            'title' => 'ตั้งค่ารายงานผลการเข้ารับบริการ (ปว.)',
+            'title' => 'ตั้งค่าข้อมูลการเข้ารับบริการ (ปว.)',
             'settings' => ServiceReportSettingsService::current(),
         ]);
     }

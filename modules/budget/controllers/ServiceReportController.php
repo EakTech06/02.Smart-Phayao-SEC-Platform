@@ -27,7 +27,7 @@ final class ServiceReportController extends Controller
         $mine = ServiceReportAssignmentService::mine();
 
         return $this->view('budget::service_reports/index', [
-            'title' => 'รายงานผลการเข้ารับบริการ (ปว.)',
+            'title' => 'ข้อมูลการเข้ารับบริการ (ปว.)',
             'periods' => $canSeePeriods ? ServiceReportPeriodService::listWithCounts(ServiceReportLookup::canManagePeriods()) : [],
             'canSeePeriods' => $canSeePeriods,
             'mine' => $mine,

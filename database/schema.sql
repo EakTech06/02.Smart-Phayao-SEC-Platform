@@ -1437,7 +1437,7 @@ CREATE TABLE IF NOT EXISTS budget_service_report_reminders (
 CREATE TABLE IF NOT EXISTS budget_service_report_sign_boxes (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   report_file_id INT UNSIGNED NOT NULL COMMENT 'ไฟล์ต้นฉบับที่ครูอัปโหลด (budget_service_report_files.id)',
-  sign_order TINYINT UNSIGNED NOT NULL COMMENT '1 ครู · 2 หัวหน้างานวิจัยฯ · 3 หัวหน้าฝ่ายงบประมาณ · 4 รองผู้อำนวยการ',
+  sign_order TINYINT UNSIGNED NOT NULL COMMENT '1 ครู · 2 หัวหน้างานศูนย์ข้อมูลฯ · 3 หัวหน้าฝ่ายงบประมาณ · 4 รองผู้อำนวยการ',
   page SMALLINT UNSIGNED NOT NULL COMMENT 'เลขหน้า เริ่มที่ 1',
   x DECIMAL(6,5) NOT NULL,
   y DECIMAL(6,5) NOT NULL,

@@ -10,11 +10,11 @@ $field = static fn (string $k): string => isset($errs[$k]) ? ' is-invalid' : '';
 $msg = static fn (string $k): string => isset($errs[$k]) ? '<div class="invalid-feedback">' . e((string) $errs[$k][0]) . '</div>' : '';
 ?>
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
-  <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">รายงานผลการเข้ารับบริการ (ปว.)</a></li>
+  <li class="breadcrumb-item"><a href="<?= e(url($base)) ?>">ข้อมูลการเข้ารับบริการ (ปว.)</a></li>
   <li class="breadcrumb-item active" aria-current="page">ตั้งค่า</li>
 </ol></nav>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h1 class="h4 mb-0">ตั้งค่ารายงานผลการเข้ารับบริการ (ปว.)</h1>
+  <h1 class="h4 mb-0">ตั้งค่าข้อมูลการเข้ารับบริการ (ปว.)</h1>
   <a href="<?= e(url($base . '/settings/signing')) ?>" class="btn btn-outline-primary"><i class="bi bi-bounding-box me-1"></i>ตำแหน่งลายเซ็น</a>
 </div>
 
