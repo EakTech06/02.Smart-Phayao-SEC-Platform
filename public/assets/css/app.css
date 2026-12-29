@@ -117,6 +117,10 @@ html[data-bs-theme="dark"] .teacher-picker-list {
 .qr-type-btn { line-height: 1.25; }
 .qr-type-btn.active .bi { color: inherit; }
 @media (min-width: 992px) { .qr-sticky { position: sticky; top: 5rem; } }
+/* หน้าส่งรายงาน ปว.: การ์ดข้อมูลงานไม่ยืดตามตัวอย่าง PDF และติดด้านบนเมื่อเลื่อนบนจอกว้าง */
+.sr-info-label { flex: 0 0 8rem; }
+@media (min-width: 992px) { .sr-info-label { font-size: .8rem; } }
+@media (min-width: 992px) { .sr-info-card { position: sticky; top: 5rem; } }
 .qr-preview-box {
   width: 100%; max-width: 360px; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center;
   border-radius: .75rem; border: 1px dashed var(--bs-border-color); overflow: hidden;

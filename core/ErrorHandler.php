@@ -31,6 +31,7 @@ final class ErrorHandler
         error_reporting(E_ALL);
         ini_set('display_errors', $debug ? '1' : '0');
         ini_set('log_errors', '1');
+        ini_set('zend.exception_ignore_args', '1'); // stack trace ต้องไม่มีค่าอาร์กิวเมนต์ (รหัสผ่าน/OTP) ทั้งใน log และหน้า debug
         set_error_handler([self::class, 'handleError']);
         set_exception_handler([self::class, 'handleException']);
         register_shutdown_function([self::class, 'handleShutdown']);

@@ -103,6 +103,9 @@ final class DashboardController extends Controller
         if ($academic) {
             \Modules\Academic\Services\CardReminderService::runDaily(); // บัตรประจำตัวคนพิการของนักเรียน
         }
+        if (in_array('budget', (array) config('app.modules', []), true)) {
+            \Modules\Budget\Services\ServiceReportReminderService::runDaily(); // กำหนดส่ง/ค้างตรวจ รายงาน ปว.
+        }
         $stats = [
             'users' => Rbac::scope('core.users', 'read') !== null ? UserModel::countVisible() : null,
             'personnel' => (int) $db->fetchColumn("SELECT COUNT(*) FROM employees WHERE deleted_at IS NULL AND status = 'active' AND " . PersonnelService::countableSql('id')),

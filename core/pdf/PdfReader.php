@@ -12,6 +12,11 @@ namespace Core\Pdf;
  */
 final class PdfReader
 {
+    /** ขีดจำกัดกันไฟล์ที่จงใจทำให้หน่วยความจำหมด (ขนาดสตรีมหลังคลาย · จำนวนวัตถุ · ความกว้างแถวของ predictor) */
+    private const MAX_INFLATE = 64 * 1024 * 1024;
+    private const MAX_OBJECTS = 1000000;
+    private const MAX_ROW = 1024 * 1024;
+
     public readonly string $data;
     private int $len;
     private PdfParser $parser;
@@ -231,9 +236,16 @@ final class PdfReader
         if (!is_array($value) || count($value) < 4) {
             return null;
         }
-        $n = array_map(fn ($v): float => (float) $this->resolve($v), array_slice(array_values($value), 0, 4));
+        $n = array_map(fn ($v): mixed => $this->resolve($v), array_slice(array_values($value), 0, 4));
+        foreach ($n as $v) {
+            if (!is_int($v) && !is_float($v)) {
+                return null;
+            }
+        }
+        $box = [(float) min($n[0], $n[2]), (float) min($n[1], $n[3]), (float) max($n[0], $n[2]), (float) max($n[1], $n[3])];
 
-        return [min($n[0], $n[2]), min($n[1], $n[3]), max($n[0], $n[2]), max($n[1], $n[3])];
+        // กรอบไม่มีพื้นที่ = ไม่ถูกต้อง ให้ใช้ขนาดเริ่มต้น (เหมือน PDF.js)
+        return $box[2] - $box[0] > 0 && $box[3] - $box[1] > 0 ? $box : null;
     }
 
     // ------------------------------------------------------------ xref
@@ -370,6 +382,9 @@ final class PdfReader
                 $num = $index[$i] + $j;
                 if (isset($this->xref[$num])) {
                     continue;
+                }
+                if (count($this->xref) >= self::MAX_OBJECTS) {
+                    throw new PdfException('ไฟล์มีจำนวนวัตถุมากเกินไป');
                 }
                 $this->xref[$num] = match ($type) {
                     1 => ['t' => 1, 'off' => $f2, 'gen' => $f3],
@@ -546,14 +561,24 @@ final class PdfReader
 
     private static function inflate(string $data): string
     {
-        $out = @gzuncompress($data);
+        $out = @gzuncompress($data, self::MAX_INFLATE);
         if ($out === false) {
-            $out = @gzinflate(substr($data, 2));
+            $out = @gzinflate(substr($data, 2), self::MAX_INFLATE);
         }
         if ($out === false) {
-            // ข้อมูลถูกตัดท้ายหรือ checksum ผิด: ถอดเท่าที่ได้
-            $ctx = inflate_init(ZLIB_ENCODING_DEFLATE);
-            $out = $ctx !== false ? @inflate_add($ctx, substr($data, 2), ZLIB_SYNC_FLUSH) : false;
+            // ข้อมูลถูกตัดท้ายหรือ checksum ผิด: ถอดเท่าที่ได้ ทีละส่วนเพื่อหยุดได้เมื่อเกินขีดจำกัด
+            $ctx = inflate_init(ZLIB_ENCODING_RAW);
+            $out = '';
+            for ($p = 2, $n = strlen($data); $ctx !== false && $p < $n; $p += 8192) {
+                $part = @inflate_add($ctx, substr($data, $p, 8192), ZLIB_SYNC_FLUSH);
+                if ($part === false) {
+                    break;
+                }
+                $out .= $part;
+                if (strlen($out) > self::MAX_INFLATE) {
+                    throw new PdfException('ข้อมูลในไฟล์มีขนาดใหญ่เกินไปหลังคลายการบีบอัด');
+                }
+            }
         }
         if ($out === false || $out === '') {
             throw new PdfException('ถอดการบีบอัด FlateDecode ไม่สำเร็จ');
@@ -588,6 +613,9 @@ final class PdfReader
         $columns = max(1, (int) ($this->resolve($params->get('Columns')) ?? 1));
         $bpp = max(1, intdiv($colors * $bpc + 7, 8));
         $rowLen = intdiv($columns * $colors * $bpc + 7, 8);
+        if ($rowLen > self::MAX_ROW) {
+            throw new PdfException('PNG predictor ไม่ถูกต้อง');
+        }
         $out = '';
         $prev = str_repeat("\0", $rowLen);
         $len = strlen($data);

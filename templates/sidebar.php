@@ -5,6 +5,7 @@ use Core\Rbac;
 
 $currentPath = current_path();
 $academicOn = in_array('academic', (array) config('app.modules', []), true);
+$budgetOn = in_array('budget', (array) config('app.modules', []), true);
 // สิทธิ์ระดับ own (เห็นเฉพาะข้อมูลตนเอง) ไม่ถือเป็นเมนูของฝ่าย: แสดงใต้ "บัญชีของฉัน" แทน
 $beyondOwn = static fn (string $resource): bool => !in_array(Rbac::scope($resource, 'read'), [null, 'own'], true);
 $myEmployeeId = (int) (Auth::user()['employee_id'] ?? 0);
@@ -47,7 +48,12 @@ $groups = [
     'personnel' => ['label' => 'ฝ่ายบริหารงานบุคคล', 'icon' => 'person-vcard', 'items' => [
         ['url' => '/personnel', 'icon' => 'people', 'label' => 'ข้อมูลบุคลากร', 'show' => $beyondOwn('core.employees')],
     ]],
-    'budget' => ['label' => 'ฝ่ายบริหารงบประมาณ', 'icon' => 'cash-coin', 'items' => []],
+    'budget' => ['label' => 'ฝ่ายบริหารงบประมาณ', 'icon' => 'cash-coin', 'items' => [
+        ['url' => '/budget/service-reports', 'icon' => 'file-earmark-check', 'label' => 'รายงานผลการเข้ารับบริการ (ปว.)', 'show' => $budgetOn && Rbac::canAny([
+            'budget.service_reports.read_own', 'budget.service_reports.read_department', 'budget.service_reports.read_service_unit',
+            'budget.service_reports.read_all', 'budget.service_reports.manage_periods_all', 'budget.service_reports.manage_assignments_all',
+            'budget.service_reports.review1_all', 'budget.service_reports.review2_all', 'budget.service_reports.approve_all'])],
+    ]],
     'general' => ['label' => 'ฝ่ายบริหารทั่วไป', 'icon' => 'building', 'items' => []],
     'service_unit' => ['label' => 'งานหน่วยบริการ', 'icon' => 'geo-alt', 'items' => []],
     'reports' => ['label' => null, 'icon' => null, 'items' => [

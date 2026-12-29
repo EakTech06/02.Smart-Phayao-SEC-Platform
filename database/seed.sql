@@ -510,3 +510,66 @@ ON DUPLICATE KEY UPDATE description = VALUES(description);
 INSERT IGNORE INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'academic.research.publish'
 WHERE r.code IN ('super_admin', 'admin');
+
+-- ================================================================ Phase 6: ปว. รายงานผลการเข้ารับบริการ (ดู migrations/2026_12_21_budget_service_reports.sql)
+-- ---------------------------------------------------------------- 7. ตั้งค่า (ตาราง settings ของ Core กลุ่ม budget)
+INSERT INTO settings (setting_group, setting_key, setting_value, value_type, description, is_public) VALUES
+('budget', 'budget.service_reports.due_day', '5', 'int', 'ปว.: กำหนดส่งรายงาน วันที่ของเดือนถัดไป (1-28)', 0),
+('budget', 'budget.service_reports.remind_days', '3,1,0', 'string', 'ปว.: แจ้งเตือนครูก่อนครบกำหนด (วัน คั่นด้วยจุลภาค 0 = วันครบกำหนด)', 0),
+('budget', 'budget.service_reports.review_stale_days', '3', 'int', 'ปว.: แจ้งผู้ตรวจเมื่อรายงานค้างตรวจในลำดับเดียวกันเกินกี่วัน', 0),
+('budget', 'budget.service_reports.auto_generate', '1', 'bool', 'ปว.: สร้างรอบรายงานของเดือนปัจจุบันอัตโนมัติ', 0),
+('budget', 'budget.service_reports.max_mb', '20', 'int', 'ปว.: ขนาดไฟล์ PDF สูงสุด (MB ไม่เกิน 20)', 0),
+('budget', 'budget.service_reports.confirm_text',
+  'ข้าพเจ้าขอยืนยันว่ารายงานการเข้ารับบริการของนักเรียนฉบับนี้ได้รับการตรวจสอบความถูกต้อง จัดทำครบถ้วน และลงนามอิเล็กทรอนิกส์ด้วยตนเอง',
+  'string', 'ปว.: ข้อความยืนยันก่อนส่งรายงาน', 0),
+-- Phase 6.9 ลงนามอิเล็กทรอนิกส์ (ดู migrations/2026_12_22_budget_service_report_signing.sql) · page 0 = หน้าสุดท้าย
+('budget', 'budget.service_reports.sign_boxes',
+  '{"1":{"page":0,"x":0.08,"y":0.70,"w":0.36,"h":0.085},"2":{"page":0,"x":0.56,"y":0.70,"w":0.36,"h":0.085},"3":{"page":0,"x":0.08,"y":0.81,"w":0.36,"h":0.085},"4":{"page":0,"x":0.56,"y":0.81,"w":0.36,"h":0.085}}',
+  'json', 'ปว.: ตำแหน่งเริ่มต้นของกรอบลายเซ็น 4 ลำดับ (สัดส่วนของหน้า · page 0 = หน้าสุดท้าย)', 0),
+('budget', 'budget.service_reports.sign_template_file_id', '0', 'int', 'ปว.: ไฟล์ PDF ตัวอย่างจากระบบ SET สำหรับวางกรอบลายเซ็น (files.id)', 0),
+('budget', 'budget.service_reports.doc_prefix', 'BS', 'string', 'ปว.: อักษรนำเลขที่เอกสารที่ลงนามครบ 4 ลำดับ (เช่น BS-2569-0001)', 0)
+ON DUPLICATE KEY UPDATE description = VALUES(description);
+
+-- ---------------------------------------------------------------- สิทธิ์ (module.resource.action_scope)
+INSERT INTO permissions (code, module, resource, action, scope, description) VALUES
+('budget.service_reports.read_own',               'budget', 'service_reports', 'read',               'own',          'ปว.: ดู/ดาวน์โหลดรายงานของตนเอง'),
+('budget.service_reports.read_department',        'budget', 'service_reports', 'read',               'department',   'ปว.: ดู/ดาวน์โหลดรายงานของฝ่าย/หน่วยที่สังกัด'),
+('budget.service_reports.read_service_unit',      'budget', 'service_reports', 'read',               'service_unit', 'ปว.: ดู/ดาวน์โหลดรายงานของหน่วยบริการที่สังกัดและหน่วยย่อย'),
+('budget.service_reports.read_all',               'budget', 'service_reports', 'read',               'all',          'ปว.: ดู/ดาวน์โหลดรายงานทั้งหมด Dashboard ผู้บริหารและรายงานสถิติ'),
+('budget.service_reports.submit_own',             'budget', 'service_reports', 'submit',             'own',          'ปว.: อัปโหลดและส่งรายงานของตนเองตามงานที่ได้รับมอบหมาย'),
+('budget.service_reports.review1_all',            'budget', 'service_reports', 'review1',            'all',          'ปว.: ตรวจสอบลำดับที่ 1 และลงนามลำดับที่ 2 (หัวหน้างานวิจัยและพัฒนานวัตกรรม)'),
+('budget.service_reports.review2_all',            'budget', 'service_reports', 'review2',            'all',          'ปว.: ตรวจสอบลำดับที่ 2 และลงนามลำดับที่ 3 (หัวหน้าฝ่ายบริหารงบประมาณ)'),
+('budget.service_reports.approve_all',            'budget', 'service_reports', 'approve',            'all',          'ปว.: อนุมัติขั้นสุดท้ายและลงนามลำดับที่ 4 (รองผู้อำนวยการสถานศึกษาฝ่ายบริหารงบประมาณ)'),
+('budget.service_reports.export_all',             'budget', 'service_reports', 'export',             'all',          'ปว.: ส่งออกรายงานสถิติ PDF/Excel (เฉพาะข้อมูลที่มีสิทธิ์ดู)'),
+('budget.service_reports.manage_periods_all',     'budget', 'service_reports', 'manage_periods',     'all',          'ปว.: จัดการรอบรายงาน กำหนดส่ง และตั้งค่า'),
+('budget.service_reports.manage_assignments_all', 'budget', 'service_reports', 'manage_assignments', 'all',          'ปว.: กำหนด/เปลี่ยนผู้รับผิดชอบรายงาน')
+ON DUPLICATE KEY UPDATE description = VALUES(description);
+
+-- ผู้ดูแลระบบสูงสุด: ครบทุกสิทธิ์
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code LIKE 'budget.service_reports.%'
+WHERE r.code = 'super_admin';
+
+-- ผู้ดูแลระบบ: ดู จัดการรอบ/ผู้รับผิดชอบ และส่งออก (ไม่ตรวจ/อนุมัติ)
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN (
+  'budget.service_reports.read_all', 'budget.service_reports.export_all',
+  'budget.service_reports.manage_periods_all', 'budget.service_reports.manage_assignments_all')
+WHERE r.code = 'admin';
+
+-- ผู้อำนวยการ / รองผู้อำนวยการสถานศึกษา: ดูภาพรวมและส่งออก
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN ('budget.service_reports.read_all', 'budget.service_reports.export_all')
+WHERE r.code IN ('director', 'deputy_director');
+
+-- หัวหน้าหน่วยบริการ: ดูรายงานในหน่วยบริการของตน
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code = 'budget.service_reports.read_service_unit'
+WHERE r.code = 'service_unit_head';
+
+-- ครู: ส่งและดูรายงานของตนเอง
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN ('budget.service_reports.submit_own', 'budget.service_reports.read_own')
+WHERE r.code = 'teacher';
+
+-- ผู้ตรวจลำดับ 1-3 กำหนดรายบุคคลที่ "จัดการสิทธิ์รายบุคคล" (ไม่ผูกกับบทบาท)

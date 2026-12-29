@@ -21,6 +21,9 @@ final class FileService
 {
     public const MAX_BYTES = 20 * 1024 * 1024;
 
+    /** ส่วนที่เพิ่มได้ของ PDF ที่ระบบสร้างจากไฟล์ที่ตรวจขนาดแล้ว (ภาพลายเซ็น / QR) */
+    private const GENERATED_EXTRA_BYTES = 4 * 1024 * 1024;
+
     /** นามสกุลที่อนุญาต → MIME มาตรฐานที่บันทึก + MIME ที่ finfo อาจตรวจได้ */
     private const TYPES = [
         'pdf' => ['application/pdf', ['application/pdf']],
@@ -49,6 +52,30 @@ final class FileService
     public static function upload(array $file, array $meta = []): array
     {
         [$content, $ext] = self::inspect($file);
+
+        return self::store($content, (string) $file['name'], $ext, $meta);
+    }
+
+    /**
+     * จัดเก็บ PDF ที่ระบบสร้างเอง (เช่น ฉบับที่ประทับลายเซ็นแล้ว) ไม่ใช่ไฟล์จากผู้ใช้โดยตรง
+     * ขนาดเกิน MAX_BYTES ได้เล็กน้อย เพราะเพิ่มภาพลายเซ็นต่อจากไฟล์ที่ผ่านการตรวจขนาดแล้ว
+     * @param array{module?: string, ref_type?: ?string, ref_id?: ?int, visibility?: string, title?: ?string, department_id?: ?int} $meta
+     * @return array แถวใน files
+     */
+    public static function storePdf(string $content, string $name, array $meta = []): array
+    {
+        if (!str_starts_with($content, '%PDF-') && !str_contains(substr($content, 0, 1024), '%PDF-')) {
+            throw new ValidationException(['file' => ['ไฟล์ที่ระบบสร้างไม่ใช่ PDF']]);
+        }
+        if (strlen($content) > self::MAX_BYTES + self::GENERATED_EXTRA_BYTES) {
+            throw new ValidationException(['file' => ['ไฟล์หลังประทับลายเซ็นมีขนาดใหญ่เกินไป']]);
+        }
+
+        return self::store($content, $name, 'pdf', $meta);
+    }
+
+    private static function store(string $content, string $originalName, string $ext, array $meta): array
+    {
         $module = preg_replace('/[^a-z0-9_]/', '', strtolower((string) ($meta['module'] ?? 'core'))) ?: 'core';
         $visibility = $meta['visibility'] ?? 'private';
         if (!array_key_exists($visibility, self::VISIBILITIES)) {
@@ -59,7 +86,7 @@ final class FileService
             throw new ValidationException(['visibility' => ['บัญชีของคุณยังไม่มีฝ่าย/งานสังกัด เลือกการมองเห็นแบบอื่น']]);
         }
 
-        $name = self::cleanName((string) $file['name'], $ext);
+        $name = self::cleanName($originalName, $ext);
         $mime = self::TYPES[$ext][0];
         $uuid = self::uuid();
         try {

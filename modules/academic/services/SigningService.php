@@ -112,7 +112,15 @@ final class SigningService
      */
     public static function cleanBoxes(array $ctx, array $input, array $orders): array
     {
-        $pageCount = self::pageCount($ctx);
+        return self::cleanBoxesForPages(self::pageCount($ctx), $input, $orders);
+    }
+
+    /**
+     * ตรวจตำแหน่งกรอบกับจำนวนหน้าของเอกสาร (ใช้ร่วมกับโมดูลอื่นที่ลงนามด้วยหน้าวางกรอบเดียวกัน)
+     * @return array<int, array{page: int, x: float, y: float, w: float, h: float}>
+     */
+    public static function cleanBoxesForPages(int $pageCount, array $input, array $orders): array
+    {
         $clean = [];
         foreach ($orders as $order) {
             $b = $input[$order] ?? $input[(string) $order] ?? null;
@@ -271,7 +279,7 @@ final class SigningService
     }
 
     /** ยืนยันตัวตนด้วยรหัสผ่านก่อนลงนาม (จำกัดการใส่ผิด) */
-    public static function confirmPassword(int $userId, string $password): void
+    public static function confirmPassword(int $userId, #[\SensitiveParameter] string $password, string $auditAction = 'research.sign_password_failed', string $module = 'academic'): void
     {
         $now = time();
         $fails = array_values(array_filter((array) Session::get('sign_password_fails', []), static fn ($t): bool => is_int($t) && $t > $now - 900));
@@ -290,7 +298,7 @@ final class SigningService
         if (!$ok) {
             $fails[] = $now;
             Session::set('sign_password_fails', $fails);
-            Audit::log('research.sign_password_failed', 'academic', 'users', $userId);
+            Audit::log($auditAction, $module, 'users', $userId);
             throw new ValidationException(['password' => ['รหัสผ่าน (หรือรหัส OTP) ไม่ถูกต้อง']]);
         }
         Session::forget('sign_password_fails');
@@ -410,7 +418,7 @@ final class SigningService
 
     // ---------------------------------------------------------------- ตรวจสอบเอกสาร (QR)
 
-    public static function verifyUrl(string $token): string
+    public static function verifyUrl(string $token, string $path = '/verify/'): string
     {
         $base = rtrim((string) Config::get('app.url', ''), '/');
         if ($base === '') {
@@ -419,7 +427,7 @@ final class SigningService
             $base = ($https ? 'https' : 'http') . '://' . $host . base_url();
         }
 
-        return $base . '/verify/' . $token;
+        return $base . $path . $token;
     }
 
     public static function findByToken(string $token): ?array
@@ -508,7 +516,7 @@ final class SigningService
                 'image' => $stamp,
             ]];
             if ($footer !== null) {
-                array_push($items, ...self::footerItems($reader, $footer, (string) $ctx['type']));
+                array_push($items, ...self::footerItems($reader, $footer, SigningLookup::DOC_TYPES[(string) $ctx['type']]));
             }
 
             return $stamper->stamp($items);
@@ -517,8 +525,11 @@ final class SigningService
         }
     }
 
-    /** เลขที่เอกสาร + QR Code มุมขวาล่างของหน้าสุดท้าย */
-    private static function footerItems(PdfReader $reader, array $footer, string $type): array
+    /**
+     * เลขที่เอกสาร + QR Code มุมขวาล่างของหน้าสุดท้าย (โมดูลอื่นที่ลงนาม 4 ลำดับใช้ร่วมได้)
+     * @param array{doc_no: string, url: string} $footer
+     */
+    public static function footerItems(PdfReader $reader, array $footer, string $docLabel): array
     {
         $last = $reader->pageCount();
         $geo = $reader->pageGeometry($last - 1);
@@ -529,7 +540,7 @@ final class SigningService
         $textW = min(250.0, $W * 0.5);
         $lines = [
             'เลขที่เอกสาร ' . $footer['doc_no'],
-            SigningLookup::DOC_TYPES[$type] . ' · ลงนามครบ 4 ลำดับ ' . thai_date(Database::now(), false),
+            $docLabel . ' · ลงนามครบ 4 ลำดับ ' . thai_date(Database::now(), false),
             'ตรวจสอบฉบับจริงจากระบบ: สแกน QR Code',
         ];
 

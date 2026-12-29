@@ -170,7 +170,9 @@
     pageCountEl.textContent = String(d.numPages);
     const p = await d.getPage(page);
     const base = p.getViewport({ scale: 1 });
-    const width = Math.max(240, stage.parentElement.clientWidth - 2);
+    // clientWidth รวม padding: ต้องหักออก ไม่เช่นนั้น canvas กว้างกว่าชั้นวางกรอบ (max-width: 100%) และตำแหน่งกรอบเพี้ยน
+    const holder = getComputedStyle(stage.parentElement);
+    const width = Math.max(200, stage.parentElement.clientWidth - parseFloat(holder.paddingLeft) - parseFloat(holder.paddingRight));
     const scale = Math.min(width / base.width, 2.5);
     const viewport = p.getViewport({ scale });
     const ratio = window.devicePixelRatio || 1;
@@ -273,7 +275,15 @@
         previewDoc = await pdfjsLib.getDocument({ data: bytes, isEvalSupported: false }).promise;
         previewBadge.classList.remove('d-none');
         previewExit.classList.remove('d-none');
+        const target = boxes[data.previewOrder]; // ระบุมา: เปิดหน้าที่ลงนามและเลื่อนให้เห็นลายเซ็น
+        if (target) {
+          page = target.page;
+        }
         await render();
+        if (target) {
+          const top = stage.getBoundingClientRect().top + window.scrollY + (target.y + target.h / 2) * stage.clientHeight;
+          window.scrollTo({ top: top - window.innerHeight / 2, behavior: 'smooth' });
+        }
       } catch (e) {
         console.error(e); // รายละเอียดทางเทคนิคเก็บใน Console ไม่แสดงต่อผู้ใช้
         NotificationService.error('ไม่สามารถสร้างตัวอย่างเอกสารได้ กรุณาลองใหม่อีกครั้ง', 'สร้างตัวอย่างไม่สำเร็จ');
@@ -283,6 +293,19 @@
       }
     });
   }
+
+  // ฟอร์มที่มี data-sign-busy: แสดงสถานะระหว่างรอเซิร์ฟเวอร์ลงนามและบันทึกไฟล์ (รอให้ขั้นยืนยันของ app.js ตัดสินก่อน)
+  document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.dataset.signBusy) return;
+    setTimeout(() => {
+      const btn = form.querySelector('button[type="submit"]');
+      if (event.defaultPrevented || !btn) return;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>';
+      btn.append(form.dataset.signBusy);
+    }, 0);
+  });
 
   let resizeTimer = null;
   window.addEventListener('resize', () => {

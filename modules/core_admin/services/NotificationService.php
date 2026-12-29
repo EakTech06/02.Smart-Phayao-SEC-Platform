@@ -20,6 +20,7 @@ final class NotificationService
         'research' => ['icon' => 'journal-richtext', 'label' => 'งานวิจัยและนวัตกรรม'],
         'personnel' => ['icon' => 'person-vcard', 'label' => 'งานบุคคล'],
         'student' => ['icon' => 'mortarboard', 'label' => 'งานทะเบียนนักเรียน'],
+        'budget' => ['icon' => 'file-earmark-check', 'label' => 'ฝ่ายบริหารงบประมาณ'],
         'system' => ['icon' => 'info-circle', 'label' => 'ระบบ'],
     ];
 

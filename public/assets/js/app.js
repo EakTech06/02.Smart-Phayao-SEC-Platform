@@ -28,6 +28,7 @@
      * <form data-confirm="ข้อความ"> ถามก่อนส่งผ่าน ConfirmService (ระบบแจ้งเตือนกลาง)
      * ตัวเลือกเพิ่มเติม (ไม่บังคับ): data-confirm-variant="delete|warning", data-confirm-text,
      * data-confirm-ok="ข้อความปุ่มยืนยัน", data-confirm-cancel="ข้อความปุ่มยกเลิก"
+     * ปุ่มส่งที่มี data-confirm-title ใช้ข้อความของปุ่มนั้นแทน (ฟอร์มที่มีหลายปุ่ม เช่น ผ่าน / ส่งกลับ)
      * ผูกแบบ delegation ที่ document จึงครอบคลุมฟอร์มในแถว DataTables หน้าอื่น ๆ และฟอร์มที่เพิ่มภายหลัง
      */
     document.addEventListener('submit', (event) => {
@@ -41,13 +42,14 @@
       if (event.defaultPrevented) return;
       event.preventDefault();
       const d = form.dataset;
-      const options = { title: d.confirm, text: d.confirmText || '', delete: d.confirmVariant === 'delete' };
+      const title = (event.submitter && event.submitter.dataset.confirmTitle) || d.confirm;
+      const options = { title, text: d.confirmText || '', delete: d.confirmVariant === 'delete' };
       if (d.confirmOk) options.confirmText = d.confirmOk;
       if (d.confirmCancel) options.cancelText = d.confirmCancel;
       if (d.confirmVariant === 'warning') options.icon = 'warning';
       if (window.ConfirmService) {
         window.ConfirmService.submit(form, options, event.submitter);
-      } else if (window.confirm(d.confirm)) {
+      } else if (window.confirm(title)) {
         form.submit();
       }
     });

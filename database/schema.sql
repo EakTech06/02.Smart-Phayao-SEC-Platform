@@ -1208,3 +1208,285 @@ CREATE TABLE IF NOT EXISTS research_publication_messages (
 
 
 SET FOREIGN_KEY_CHECKS = 1;
+-- ================================================================ Phase 6: ฝ่ายบริหารงบประมาณ — รายงานผลการเข้ารับบริการ (ปว.)
+-- (ดู migrations/2026_12_21_budget_service_reports.sql)
+-- ---------------------------------------------------------------- 1. รอบรายงานรายเดือน
+-- 1 เดือน = 1 รอบ (UNIQUE report_month) · กำหนดส่ง = วันที่ 5 ของเดือนถัดไป (คำนวณในระบบ ผู้ดูแลแก้ได้)
+-- รอบที่ลบแบบ soft delete แล้วสร้างเดือนเดิมซ้ำไม่ได้ ให้กู้คืนรอบเดิมแทน (ข้อมูลเดิมไม่สูญหาย)
+CREATE TABLE IF NOT EXISTS budget_service_report_periods (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  report_month DATE NOT NULL COMMENT 'วันที่ 1 ของเดือนที่รายงาน (ค.ศ.) แสดงผลเป็น พ.ศ.',
+  academic_year_id INT UNSIGNED NULL COMMENT 'ปีการศึกษาที่เดือนนี้อยู่ในช่วง start_date–end_date',
+  fiscal_year_id INT UNSIGNED NULL COMMENT 'ปีงบประมาณ (ต.ค.–ก.ย.)',
+  opens_on DATE NOT NULL COMMENT 'วันที่เริ่มส่งรายงานได้',
+  due_date DATE NOT NULL COMMENT 'กำหนดส่ง (ค่าเริ่มต้นวันที่ 5 ของเดือนถัดไป)',
+  status ENUM('open','closed') NOT NULL DEFAULT 'open' COMMENT 'closed = ปิดรับรายงาน (ผู้ดูแลเปิดใหม่ได้)',
+  assignments_generated_at DATETIME NULL COMMENT 'สร้างรายชื่อผู้รับผิดชอบจากทะเบียนนักเรียนครั้งล่าสุด',
+  note VARCHAR(255) NULL,
+  created_by INT UNSIGNED NULL,
+  updated_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  deleted_at DATETIME NULL,
+  UNIQUE KEY uq_bsr_periods_month (report_month),
+  KEY idx_bsr_periods_academic (academic_year_id),
+  KEY idx_bsr_periods_fiscal (fiscal_year_id),
+  KEY idx_bsr_periods_due (status, due_date, deleted_at),
+  CONSTRAINT chk_bsr_periods_month CHECK (DAYOFMONTH(report_month) = 1),
+  CONSTRAINT chk_bsr_periods_due CHECK (due_date > report_month AND opens_on <= due_date),
+  CONSTRAINT fk_bsr_periods_academic FOREIGN KEY (academic_year_id) REFERENCES academic_years (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_periods_fiscal FOREIGN KEY (fiscal_year_id) REFERENCES fiscal_years (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_periods_creator FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_bsr_periods_updater FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ปว.: รอบรายงานรายเดือน';
+
+-- ---------------------------------------------------------------- 2. ผู้รับผิดชอบรายงาน ณ รอบนั้น
+-- สร้างจาก academic_student_enrollments.responsible_employee_id + service_room_id (ย้อนหลังใช้ enrollment_changes)
+-- เก็บสำเนาชื่อ/ตำแหน่ง/ห้อง ณ เวลาที่สร้าง: เปลี่ยนครูหรือแก้ทะเบียนภายหลังไม่กระทบประวัติรอบเก่า
+CREATE TABLE IF NOT EXISTS budget_service_report_assignments (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  period_id INT UNSIGNED NOT NULL,
+  employee_id INT UNSIGNED NOT NULL COMMENT 'ครูประจำตัวนักเรียน',
+  user_id INT UNSIGNED NULL COMMENT 'บัญชีผู้ใช้ของครู ณ เวลาที่สร้าง (NULL = ยังไม่มีบัญชี ส่งรายงานไม่ได้)',
+  service_room_id INT UNSIGNED NOT NULL,
+  service_type_id INT UNSIGNED NULL COMMENT 'ลักษณะการรับบริการ (ระดับ 2) ณ รอบนั้น',
+  service_location_id INT UNSIGNED NULL COMMENT 'ห้องเรียน/หน่วยบริการ/สถานที่ (ระดับ 3) ณ รอบนั้น',
+  department_id INT UNSIGNED NULL COMMENT 'หน่วยสิทธิ์ (departments) ใช้กำหนดขอบเขต department/service_unit',
+  teacher_name VARCHAR(255) NOT NULL COMMENT 'สำเนาชื่อ-สกุลครู ณ รอบนั้น',
+  teacher_position VARCHAR(150) NULL COMMENT 'สำเนาตำแหน่ง ณ รอบนั้น',
+  room_code VARCHAR(10) NOT NULL COMMENT 'สำเนารหัสห้อง ณ รอบนั้น',
+  room_name VARCHAR(255) NOT NULL COMMENT 'สำเนาชื่อห้อง ณ รอบนั้น',
+  student_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  source ENUM('auto','manual') NOT NULL DEFAULT 'auto' COMMENT 'auto = สร้างจากทะเบียนนักเรียน, manual = ผู้ดูแลกำหนด',
+  assigned_by INT UNSIGNED NULL,
+  reason VARCHAR(255) NULL COMMENT 'เหตุผลเมื่อผู้ดูแลเพิ่ม/เปลี่ยน/ยกเลิก',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  deleted_at DATETIME NULL COMMENT 'ยกเลิกการมอบหมาย (ไม่ลบจริง)',
+  UNIQUE KEY uq_bsr_assignments_unit (period_id, employee_id, service_room_id),
+  KEY idx_bsr_assignments_user (user_id, period_id),
+  KEY idx_bsr_assignments_employee (employee_id, period_id),
+  KEY idx_bsr_assignments_scope (period_id, department_id, deleted_at),
+  KEY idx_bsr_assignments_room (service_room_id),
+  CONSTRAINT fk_bsr_assignments_period FOREIGN KEY (period_id) REFERENCES budget_service_report_periods (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_assignments_employee FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_assignments_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_bsr_assignments_room FOREIGN KEY (service_room_id) REFERENCES service_rooms (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_assignments_type FOREIGN KEY (service_type_id) REFERENCES service_types (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_assignments_location FOREIGN KEY (service_location_id) REFERENCES service_locations (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_assignments_department FOREIGN KEY (department_id) REFERENCES departments (id) ON DELETE SET NULL,
+  CONSTRAINT fk_bsr_assignments_assigner FOREIGN KEY (assigned_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ปว.: ผู้รับผิดชอบรายงานต่อรอบ (ครู × ห้องบริการ)';
+
+-- ---------------------------------------------------------------- 2b. นักเรียนในความรับผิดชอบ ณ รอบนั้น (เก็บเฉพาะรหัสอ้างอิง ตามหลัก PDPA)
+-- UNIQUE (period_id, student_id): นักเรียน 1 คนอยู่ในงานที่มอบหมายได้ 1 งานต่อรอบ (ไม่นับซ้ำ)
+CREATE TABLE IF NOT EXISTS budget_service_report_assignment_students (
+  assignment_id INT UNSIGNED NOT NULL,
+  period_id INT UNSIGNED NOT NULL,
+  student_id INT UNSIGNED NOT NULL,
+  enrollment_id INT UNSIGNED NULL COMMENT 'การรับบริการรายปีที่ใช้อ้างอิง',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (assignment_id, student_id),
+  UNIQUE KEY uq_bsr_assignment_students_period (period_id, student_id),
+  KEY idx_bsr_assignment_students_student (student_id),
+  CONSTRAINT fk_bsr_assignment_students_assignment FOREIGN KEY (assignment_id) REFERENCES budget_service_report_assignments (id) ON DELETE CASCADE,
+  CONSTRAINT fk_bsr_assignment_students_period FOREIGN KEY (period_id) REFERENCES budget_service_report_periods (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_assignment_students_student FOREIGN KEY (student_id) REFERENCES academic_students (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_assignment_students_enrollment FOREIGN KEY (enrollment_id) REFERENCES academic_student_enrollments (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ปว.: นักเรียนของงานที่มอบหมาย ณ รอบนั้น';
+
+-- ---------------------------------------------------------------- 3. รายงานหลัก (1 งานที่มอบหมาย = 1 ฉบับ)
+-- not_submitted = มีงานที่มอบหมายแต่ยังไม่มีแถวนี้ · overdue = คำนวณจาก due_date (ไม่เก็บเป็นสถานะ)
+-- current_step: 0 = ยังไม่ส่ง/ส่งกลับแก้ไข, 1-3 = ลำดับที่รอตรวจ, 4 = อนุมัติแล้ว
+-- cycle_no เพิ่มทุกครั้งที่ส่ง (ส่งแก้ไขแล้วเริ่มตรวจลำดับ 1 ใหม่) · is_late คิดจากการส่งครั้งแรกเท่านั้น
+CREATE TABLE IF NOT EXISTS budget_service_reports (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  assignment_id INT UNSIGNED NOT NULL,
+  period_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL COMMENT 'ผู้ส่งรายงาน (เจ้าของ)',
+  employee_id INT UNSIGNED NOT NULL,
+  service_room_id INT UNSIGNED NOT NULL,
+  department_id INT UNSIGNED NULL COMMENT 'หน่วยสิทธิ์ (สำเนาจากงานที่มอบหมาย)',
+  status ENUM('draft','submitted','under_review','revision_required','reviewed','pending_final_approval','approved')
+    NOT NULL DEFAULT 'draft',
+  current_step TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  cycle_no SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  current_version SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  current_file_id INT UNSIGNED NULL COMMENT 'เวอร์ชันล่าสุด (budget_service_report_files.id)',
+  first_submitted_at DATETIME NULL,
+  last_submitted_at DATETIME NULL,
+  is_late TINYINT(1) NOT NULL DEFAULT 0,
+  late_days SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  revision_count SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'จำนวนครั้งที่ถูกส่งกลับแก้ไข',
+  status_changed_at DATETIME NULL,
+  approved_at DATETIME NULL,
+  approved_by INT UNSIGNED NULL,
+  doc_no VARCHAR(40) NULL COMMENT 'เลขที่เอกสาร (ลงนามครบ 4 ลำดับ)',
+  verify_token CHAR(32) NULL COMMENT 'โทเคนตรวจสอบฉบับจริง (QR Code)',
+  signed_file_id BIGINT UNSIGNED NULL COMMENT 'ไฟล์ฉบับสมบูรณ์ (files.id)',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  deleted_at DATETIME NULL,
+  UNIQUE KEY uq_bsr_reports_assignment (assignment_id),
+  UNIQUE KEY uq_bsr_reports_doc_no (doc_no),
+  UNIQUE KEY uq_bsr_reports_verify (verify_token),
+  KEY idx_bsr_reports_period_status (period_id, status, deleted_at),
+  KEY idx_bsr_reports_owner (user_id, period_id),
+  KEY idx_bsr_reports_scope (department_id, period_id),
+  KEY idx_bsr_reports_room (service_room_id, period_id),
+  KEY idx_bsr_reports_queue (status, current_step),
+  CONSTRAINT chk_bsr_reports_step CHECK (current_step BETWEEN 0 AND 4),
+  CONSTRAINT fk_bsr_reports_assignment FOREIGN KEY (assignment_id) REFERENCES budget_service_report_assignments (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_reports_period FOREIGN KEY (period_id) REFERENCES budget_service_report_periods (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_reports_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_reports_employee FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_reports_room FOREIGN KEY (service_room_id) REFERENCES service_rooms (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_reports_department FOREIGN KEY (department_id) REFERENCES departments (id) ON DELETE SET NULL,
+  CONSTRAINT fk_bsr_reports_approver FOREIGN KEY (approved_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_bsr_reports_signed_file FOREIGN KEY (signed_file_id) REFERENCES files (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ปว.: รายงานหลัก';
+
+-- ---------------------------------------------------------------- 4. ไฟล์ PDF ทุกเวอร์ชัน (ไม่ลบ)
+-- file_id → Core files (drive_file_id, ชื่อเดิม, MIME, ขนาด, checksum) · ไฟล์ที่ส่งแล้วแก้/ลบไม่ได้
+-- draft = อัปโหลดเพื่อดูตัวอย่างก่อนยืนยันส่ง · discarded = ร่างที่ถูกแทนด้วยร่างใหม่ (ไม่เคยส่ง)
+-- returned = ฉบับที่ถูกส่งกลับแก้ไข · superseded = ฉบับก่อนหน้าที่มีฉบับใหม่ส่งแทน
+CREATE TABLE IF NOT EXISTS budget_service_report_files (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  report_id INT UNSIGNED NOT NULL,
+  version_no SMALLINT UNSIGNED NOT NULL COMMENT 'ลำดับการอัปโหลดของรายงานนี้',
+  cycle_no SMALLINT UNSIGNED NULL COMMENT 'รอบการตรวจที่ใช้ฉบับนี้ (NULL = ยังไม่ส่ง)',
+  file_id BIGINT UNSIGNED NOT NULL,
+  state ENUM('draft','discarded','submitted','returned','superseded','approved') NOT NULL DEFAULT 'draft',
+  prepared_on DATE NULL COMMENT 'วันที่จัดทำรายงาน (ครูระบุ)',
+  signer_name VARCHAR(255) NULL COMMENT 'ชื่อ-สกุลผู้จัดทำที่ลงนามในรายงาน',
+  signer_position VARCHAR(150) NULL COMMENT 'ตำแหน่งผู้จัดทำ เช่น ครู',
+  confirmed_at DATETIME NULL COMMENT 'เวลาที่ยืนยันข้อความรับรองก่อนส่ง',
+  uploaded_by INT UNSIGNED NULL,
+  uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  submitted_at DATETIME NULL,
+  UNIQUE KEY uq_bsr_files_version (report_id, version_no),
+  UNIQUE KEY uq_bsr_files_file (file_id),
+  KEY idx_bsr_files_state (report_id, state),
+  CONSTRAINT fk_bsr_files_report FOREIGN KEY (report_id) REFERENCES budget_service_reports (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_files_file FOREIGN KEY (file_id) REFERENCES files (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_files_uploader FOREIGN KEY (uploaded_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ปว.: ไฟล์ PDF ทุกเวอร์ชัน';
+
+-- เวอร์ชันล่าสุดของรายงาน (อ้างอิงวนกัน จึงเพิ่มหลังสร้างตารางไฟล์)
+ALTER TABLE budget_service_reports
+  ADD CONSTRAINT fk_bsr_reports_current_file FOREIGN KEY (current_file_id) REFERENCES budget_service_report_files (id) ON DELETE RESTRICT;
+
+-- ---------------------------------------------------------------- 5. ประวัติการตรวจสอบ/อนุมัติ (เพิ่มได้อย่างเดียว ห้ามลบ)
+-- step 1 = หัวหน้างานศูนย์ข้อมูลและระบบสารสนเทศ, 2 = หัวหน้าฝ่ายบริหารงบประมาณ, 3 = รองผู้อำนวยการสถานศึกษา (อนุมัติ)
+-- decision_slot: ตัดสิน (passed/returned) ได้ครั้งเดียวต่อ รายงาน × รอบการตรวจ × ลำดับ → กันอนุมัติซ้ำที่ระดับฐานข้อมูล
+-- ส่งกลับแก้ไขต้องมีเหตุผลเสมอ (CHECK)
+CREATE TABLE IF NOT EXISTS budget_service_report_reviews (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  report_id INT UNSIGNED NOT NULL,
+  report_file_id INT UNSIGNED NOT NULL COMMENT 'เวอร์ชันที่ตรวจ',
+  cycle_no SMALLINT UNSIGNED NOT NULL,
+  step TINYINT UNSIGNED NOT NULL,
+  action ENUM('opened','passed','returned') NOT NULL COMMENT 'opened = ผู้ตรวจลำดับนั้นเปิดตรวจ',
+  decision_slot TINYINT UNSIGNED AS (IF(action = 'opened', NULL, 1)) PERSISTENT,
+  comment TEXT NULL COMMENT 'ความคิดเห็น / เหตุผลการส่งกลับ',
+  from_status VARCHAR(30) NULL,
+  to_status VARCHAR(30) NULL,
+  reviewer_user_id INT UNSIGNED NOT NULL,
+  via_delegation TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = ตรวจด้วยสิทธิ์ที่ได้รับมอบหมายแทน (user_permissions)',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_bsr_reviews_decision (report_id, cycle_no, step, decision_slot),
+  KEY idx_bsr_reviews_report (report_id, id),
+  KEY idx_bsr_reviews_reviewer (reviewer_user_id, created_at),
+  CONSTRAINT chk_bsr_reviews_step CHECK (step BETWEEN 1 AND 3),
+  CONSTRAINT chk_bsr_reviews_reason CHECK (action <> 'returned' OR CHAR_LENGTH(TRIM(COALESCE(comment, ''))) > 0),
+  CONSTRAINT fk_bsr_reviews_report FOREIGN KEY (report_id) REFERENCES budget_service_reports (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_reviews_file FOREIGN KEY (report_file_id) REFERENCES budget_service_report_files (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_reviews_reviewer FOREIGN KEY (reviewer_user_id) REFERENCES users (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ปว.: ประวัติการตรวจสอบและอนุมัติ';
+
+-- ---------------------------------------------------------------- 6. ประวัติการแจ้งเตือน (กันแจ้งซ้ำในรอบเวลาเดียวกัน)
+-- alert_key: d3, d1, d0, overdue, returned, approved, new, resubmitted, pending, stale
+-- dedupe_key = SHA-256 ของ alert_key + เป้าหมาย + ผู้รับ (+ รอบเวลา) ที่ระบบกำหนด
+CREATE TABLE IF NOT EXISTS budget_service_report_reminders (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  dedupe_key CHAR(64) NOT NULL,
+  alert_key VARCHAR(30) NOT NULL,
+  period_id INT UNSIGNED NULL,
+  assignment_id INT UNSIGNED NULL,
+  report_id INT UNSIGNED NULL,
+  recipient_user_id INT UNSIGNED NOT NULL,
+  notification_id BIGINT UNSIGNED NULL COMMENT 'Core notifications (ผู้ใช้ลบได้ จึง SET NULL)',
+  channels VARCHAR(30) NOT NULL DEFAULT 'app' COMMENT 'app, app+email',
+  sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_bsr_reminders_dedupe (dedupe_key),
+  KEY idx_bsr_reminders_period (period_id, alert_key),
+  KEY idx_bsr_reminders_report (report_id),
+  KEY idx_bsr_reminders_recipient (recipient_user_id, sent_at),
+  CONSTRAINT fk_bsr_reminders_period FOREIGN KEY (period_id) REFERENCES budget_service_report_periods (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_reminders_assignment FOREIGN KEY (assignment_id) REFERENCES budget_service_report_assignments (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_reminders_report FOREIGN KEY (report_id) REFERENCES budget_service_reports (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_reminders_recipient FOREIGN KEY (recipient_user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_bsr_reminders_notification FOREIGN KEY (notification_id) REFERENCES notifications (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ปว.: ประวัติการแจ้งเตือน';
+
+
+-- ================================================================ Phase 6.9: ปว. ลงนามอิเล็กทรอนิกส์ใน PDF 4 ลำดับ (ดู migrations/2026_12_22_budget_service_report_signing.sql)
+-- ---------------------------------------------------------------- 1. ตำแหน่งกรอบลายเซ็นของไฟล์แต่ละเวอร์ชัน
+-- ค่าเริ่มต้นมาจาก setting budget.service_reports.sign_boxes (ผู้ดูแลกำหนด) · ครูปรับได้ก่อนลงนามลำดับ 1 · ผู้ตรวจปรับเฉพาะกรอบของตนก่อนลงนาม
+-- ตำแหน่งเป็นสัดส่วนของหน้าที่แสดง (0-1 จากมุมซ้ายบน หลังหมุนตาม /Rotate) เหมือนงานวิจัย
+CREATE TABLE IF NOT EXISTS budget_service_report_sign_boxes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  report_file_id INT UNSIGNED NOT NULL COMMENT 'ไฟล์ต้นฉบับที่ครูอัปโหลด (budget_service_report_files.id)',
+  sign_order TINYINT UNSIGNED NOT NULL COMMENT '1 ครู · 2 หัวหน้างานวิจัยฯ · 3 หัวหน้าฝ่ายงบประมาณ · 4 รองผู้อำนวยการ',
+  page SMALLINT UNSIGNED NOT NULL COMMENT 'เลขหน้า เริ่มที่ 1',
+  x DECIMAL(6,5) NOT NULL,
+  y DECIMAL(6,5) NOT NULL,
+  w DECIMAL(6,5) NOT NULL,
+  h DECIMAL(6,5) NOT NULL,
+  updated_by INT UNSIGNED NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_bsr_sign_boxes (report_file_id, sign_order),
+  CONSTRAINT chk_bsr_sign_boxes_order CHECK (sign_order BETWEEN 1 AND 4),
+  CONSTRAINT chk_bsr_sign_boxes_page CHECK (page >= 1),
+  CONSTRAINT chk_bsr_sign_boxes_area CHECK (x >= 0 AND y >= 0 AND w > 0 AND h > 0 AND x + w <= 1.00001 AND y + h <= 1.00001),
+  CONSTRAINT fk_bsr_sign_boxes_file FOREIGN KEY (report_file_id) REFERENCES budget_service_report_files (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_sign_boxes_user FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ปว.: ตำแหน่งกรอบลายเซ็น 4 ลำดับ';
+
+-- ---------------------------------------------------------------- 2. ประวัติการลงนาม (ห้ามลบ · ส่งกลับแก้ไข = ยกเลิกด้วย revoked_at)
+-- แต่ละลำดับประทับต่อจากไฟล์ของลำดับก่อนหน้า ได้ไฟล์ใหม่ (signed_file_id) · ลำดับ 4 = ฉบับสมบูรณ์ (เลขที่เอกสาร + QR)
+-- active_slot: ลายเซ็นที่ยังใช้งานได้มีได้ 1 แถวต่อไฟล์ต้นฉบับต่อลำดับ (กันลงนามซ้ำ)
+CREATE TABLE IF NOT EXISTS budget_service_report_signatures (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  report_id INT UNSIGNED NOT NULL,
+  report_file_id INT UNSIGNED NOT NULL COMMENT 'ไฟล์ต้นฉบับที่ลงนาม',
+  cycle_no SMALLINT UNSIGNED NOT NULL COMMENT 'รอบการส่ง/ตรวจ (budget_service_reports.cycle_no)',
+  sign_order TINYINT UNSIGNED NOT NULL,
+  review_id INT UNSIGNED NULL COMMENT 'ผลการตรวจ "ผ่าน" ที่ลงนามพร้อมกัน (ลำดับ 2-4) · ลำดับ 1 = NULL',
+  user_id INT UNSIGNED NOT NULL,
+  signer_name VARCHAR(255) NOT NULL COMMENT 'ชื่อ-สกุล ณ วันที่ลงนาม',
+  signer_position VARCHAR(255) NOT NULL COMMENT 'ตำแหน่ง/ฐานะผู้ลงนาม ณ วันที่ลงนาม',
+  via_delegation TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = ลงนามด้วยสิทธิ์ที่ได้รับมอบหมายแทน',
+  signed_file_id BIGINT UNSIGNED NOT NULL COMMENT 'ไฟล์ที่ลงนามแล้ว (files.id บน Google Shared Drive)',
+  checksum_sha256 CHAR(64) NOT NULL,
+  size_bytes INT UNSIGNED NOT NULL,
+  ip_address VARCHAR(45) NULL,
+  signed_at DATETIME NOT NULL,
+  revoked_at DATETIME NULL,
+  revoked_by INT UNSIGNED NULL,
+  revoke_reason VARCHAR(500) NULL,
+  active_slot TINYINT UNSIGNED AS (IF(revoked_at IS NULL, 1, NULL)) PERSISTENT,
+  UNIQUE KEY uq_bsr_signatures_active (report_file_id, sign_order, active_slot),
+  UNIQUE KEY uq_bsr_signatures_file (signed_file_id),
+  KEY idx_bsr_signatures_report (report_id, revoked_at, sign_order),
+  KEY idx_bsr_signatures_user (user_id, signed_at),
+  CONSTRAINT chk_bsr_signatures_order CHECK (sign_order BETWEEN 1 AND 4),
+  CONSTRAINT chk_bsr_signatures_review CHECK (sign_order = 1 OR review_id IS NOT NULL),
+  CONSTRAINT chk_bsr_signatures_revoke CHECK (revoked_at IS NULL OR CHAR_LENGTH(TRIM(COALESCE(revoke_reason, ''))) > 0),
+  CONSTRAINT fk_bsr_signatures_report FOREIGN KEY (report_id) REFERENCES budget_service_reports (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_signatures_source FOREIGN KEY (report_file_id) REFERENCES budget_service_report_files (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_signatures_review FOREIGN KEY (review_id) REFERENCES budget_service_report_reviews (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_signatures_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_signatures_signed FOREIGN KEY (signed_file_id) REFERENCES files (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_bsr_signatures_revoker FOREIGN KEY (revoked_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ปว.: ประวัติการลงนามอิเล็กทรอนิกส์';
