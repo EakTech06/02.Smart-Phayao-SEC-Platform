@@ -8,7 +8,6 @@ use Core\Controller;
 use Core\Flash;
 use Core\Response;
 use Modules\Academic\Services\StudentImportService;
-use Modules\Academic\Services\StudentService;
 
 /** นำเข้าทะเบียนนักเรียนจากไฟล์ CSV (อัปโหลด → ตรวจสอบ/ตัวอย่าง → ยืนยัน) */
 final class StudentImportController extends Controller
@@ -54,8 +53,7 @@ final class StudentImportController extends Controller
         return $this->view('academic::students/import', [
             'title' => 'นำเข้าข้อมูลนักเรียน (CSV)',
             'preview' => $preview,
-            'units' => StudentService::enrollmentOptions()['units'],
-            'currentYearId' => StudentService::currentYearId(),
+            'places' => StudentImportService::placeGuide(),
         ]);
     }
 }

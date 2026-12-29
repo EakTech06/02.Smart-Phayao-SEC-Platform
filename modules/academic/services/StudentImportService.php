@@ -33,11 +33,17 @@ final class StudentImportService
         'enroll_year' => 'ปีการศึกษา (พ.ศ.)',
         'enroll_service_type' => 'ลักษณะการรับบริการ (รหัสหรือชื่อ)',
         'enroll_unit' => 'ห้องเรียน/หน่วยบริการ/สถานที่ (รหัสหรือชื่อ)',
-        'enroll_room_code' => 'รหัสห้องบริการ',
+        'enroll_room' => 'ห้องบริการ (ปัจจุบัน)',
         'enroll_grade_level' => 'ระดับชั้น',
         'enroll_teacher_code' => 'รหัสบุคลากรครูผู้รับผิดชอบ',
         'enroll_note' => 'หมายเหตุการรับบริการ',
     ];
+
+    /** หัวคอลัมน์ของไฟล์ต้นแบบรุ่นก่อนที่ยังรับได้ => คอลัมน์ปัจจุบัน */
+    private const LEGACY_HEADERS = ['enroll_room_code' => 'enroll_room', 'รหัสห้องบริการ' => 'enroll_room', 'ห้องบริการ' => 'enroll_room'];
+
+    /** ผู้ปกครองคือบิดา/มารดา (ช่องเดียวกับ "ผู้ปกครองคือ" ในฟอร์ม) */
+    private const GUARDIAN_SOURCES = ['father' => 'บิดา', 'mother' => 'มารดา'];
 
     private const DATE_FIELDS = ['birth_date', 'applied_at', 'admitted_at', 'father_birth_date', 'mother_birth_date', 'guardian_birth_date'];
 
@@ -61,7 +67,7 @@ final class StudentImportService
                 $cols[] = "{$rel}_{$f}";
             }
         }
-        $cols[] = 'guardian_relation_note';
+        array_push($cols, 'guardian_source', 'guardian_relation_note');
         array_push($cols, ...array_keys(StudentLookup::SIBLING_FIELDS));
         array_push($cols, 'scout_level', 'scout_group', 'redcross_status');
         array_push($cols, ...array_keys(self::ENROLL_COLUMNS));
@@ -72,10 +78,40 @@ final class StudentImportService
     /** @return array<string,string> คอลัมน์ => ชื่อภาษาไทย */
     public static function columnLabels(): array
     {
-        $labels = StudentService::labels() + self::ENROLL_COLUMNS;
+        $labels = self::ENROLL_COLUMNS + self::labels(); // ชื่อของคอลัมน์การรับบริการต้องไม่ซ้ำกับช่องของนักเรียน (เช่น หมายเหตุ)
         $out = [];
         foreach (self::columns() as $c) {
             $out[$c] = $labels[$c] ?? $c;
+        }
+
+        return $out;
+    }
+
+    /** @return array<string,string> */
+    private static function labels(): array
+    {
+        return StudentService::labels() + ['guardian_source' => 'ผู้ปกครองคือ'];
+    }
+
+    /**
+     * สถานที่และห้องบริการที่กรอกได้ แยกตามลักษณะการรับบริการ (แสดงในหน้าคำอธิบาย)
+     * @return list<array{type:string, locations:list<string>, rooms:list<string>}> locations ว่าง = ไม่ต้องระบุสถานที่
+     */
+    public static function placeGuide(): array
+    {
+        $db = Database::instance();
+        $names = static fn (string $sql, array $params): array => array_column($db->fetchAll($sql, $params), 'name_th');
+        $out = [];
+        foreach ($db->fetchAll(
+            'SELECT t.id, t.name_th FROM service_types t JOIN service_modes m ON m.id = t.service_mode_id
+             WHERE t.is_active = 1 AND m.is_active = 1 ORDER BY m.sort_order, t.sort_order'
+        ) as $t) {
+            $out[] = [
+                'type' => (string) $t['name_th'],
+                'locations' => $names('SELECT name_th FROM service_locations WHERE service_type_id = ? AND is_active = 1 ORDER BY sort_order, id', [(int) $t['id']]),
+                'rooms' => $names('SELECT name_th FROM service_rooms WHERE service_type_id = ? AND academic_year_id = ? ORDER BY room_code',
+                    [(int) $t['id'], (int) StudentService::currentYearId()]),
+            ];
         }
 
         return $out;
@@ -94,6 +130,7 @@ final class StudentImportService
             'lives_with' => StudentLookup::LIVES_WITH,
             'primary_contact' => StudentLookup::RELATIONS,
             '*_life_status' => StudentLookup::LIFE_STATUSES,
+            'guardian_source' => self::GUARDIAN_SOURCES,
             'scout_level' => StudentLookup::SCOUT_LEVELS,
             'scout_group' => StudentLookup::SCOUT_GROUPS,
             'redcross_status' => StudentLookup::REDCROSS_STATUSES,
@@ -117,7 +154,7 @@ final class StudentImportService
             'reg_province' => 'พะเยา', 'reg_postcode' => '56000', 'travel_km_paved' => '5',
             'parents_status' => 'อยู่ร่วมกัน', 'lives_with' => 'บิดา-มารดา', 'primary_contact' => 'มารดา',
             'mother_title_name' => 'นาง', 'mother_first_name' => 'สมศรี', 'mother_last_name' => 'นำเข้าข้อมูล',
-            'mother_occupation' => 'รับจ้าง', 'mother_phone' => '0812345678',
+            'mother_occupation' => 'รับจ้าง', 'mother_phone' => '0812345678', 'guardian_source' => 'มารดา',
             'child_order' => '1', 'scout_level' => '00', 'scout_group' => '9', 'redcross_status' => '9',
             'enroll_year' => '', 'enroll_service_type' => 'ไป-กลับ', 'enroll_unit' => 'บริการแรกรับ', 'enroll_grade_level' => 'เตรียมความพร้อม',
         ]);
@@ -126,7 +163,7 @@ final class StudentImportService
     }
 
     /**
-     * @return array{rows: list<array>, errors: array<int, list<string>>, creates: int, updates: int, columns: list<string>}
+     * @return array{rows: list<array>, errors: array<int, list<string>>, creates: int, updates: int, columns: list<string>, ignored: list<string>}
      */
     public static function preview(array $file, bool $updateExisting): array
     {
@@ -139,7 +176,7 @@ final class StudentImportService
     public static function previewContent(string $content, bool $updateExisting): array
     {
         self::authorize($updateExisting);
-        [$records, $columns] = self::parse($content);
+        [$records, $columns, $ignored] = self::parse($content);
         if ($records === []) {
             throw new ValidationException(['file' => ['ไม่พบข้อมูลในไฟล์ (มีเฉพาะหัวคอลัมน์)']]);
         }
@@ -176,7 +213,7 @@ final class StudentImportService
         }
         $creates = count(array_filter($rows, static fn (array $r): bool => $r['action'] === 'create'));
 
-        return ['rows' => $rows, 'errors' => $errors, 'creates' => $creates, 'updates' => count($rows) - $creates, 'columns' => $columns];
+        return ['rows' => $rows, 'errors' => $errors, 'creates' => $creates, 'updates' => count($rows) - $creates, 'columns' => $columns, 'ignored' => $ignored];
     }
 
     /** @return array{created:int, updated:int} */
@@ -250,11 +287,11 @@ final class StudentImportService
 
         $input = self::normalize($record, $current);
         if ($current === null) {
-            $data = Validator::validate($input, StudentService::rules(true, $input), StudentService::labels());
+            $data = Validator::validate($input, StudentService::rules(true, $input), self::labels());
             $id = StudentService::create($data, true);
             $action = 'create';
         } else {
-            $data = Validator::validate($input, StudentService::rules(false, $input), StudentService::labels());
+            $data = Validator::validate($input, StudentService::rules(false, $input), self::labels());
             StudentService::update($current, $data);
             $id = (int) $current['id'];
             $action = 'update';
@@ -318,6 +355,18 @@ final class StudentImportService
             }
         }
 
+        // ผู้ปกครองคือบิดา/มารดา: StudentService คัดลอกข้อมูลบิดา/มารดามาเป็นผู้ปกครองตอนบันทึก
+        if (isset($record['guardian_source'])) {
+            $source = self::mapChoice((string) $record['guardian_source'], self::GUARDIAN_SOURCES);
+            $data['guardian_source'] = $source;
+            if (isset(self::GUARDIAN_SOURCES[$source])) {
+                if (empty($data["{$source}_first_name"])) {
+                    throw new ValidationException(['guardian_source' => ['ระบุผู้ปกครองคือ' . self::GUARDIAN_SOURCES[$source] . ' แต่ไม่มีชื่อ' . self::GUARDIAN_SOURCES[$source]]]);
+                }
+                $data['guardian_first_name'] = $data["{$source}_first_name"];
+            }
+        }
+
         // เอกสารแสดงตน: ว่าง = เดาจากช่องที่กรอก
         if (isset($record['national_id'])) {
             $data['national_id'] = self::digits((string) $record['national_id'], 'เลขประจำตัวประชาชน', true);
@@ -327,6 +376,10 @@ final class StudentImportService
             $data['id_type'] = $short[mb_strtolower((string) $record['id_type'])] ?? self::mapChoice((string) $record['id_type'], StudentLookup::ID_TYPES);
         } elseif ($current === null) {
             $data['id_type'] = isset($record['g_code']) ? 'g_code' : (isset($record['national_id']) ? 'citizen' : 'none');
+        } elseif (isset($record['national_id']) && ($current['id_type'] !== 'passport' || Validator::isThaiId((string) $data['national_id']))) {
+            $data['id_type'] = 'citizen'; // เดิมเป็นเลข G/ไม่มีเอกสาร/พาสปอร์ต แล้วไฟล์ใส่เลขบัตรประชาชน (เลขเดิมเก็บในประวัติ)
+        } elseif (isset($record['g_code']) && $current['id_type'] === 'none') {
+            $data['id_type'] = 'g_code';
         }
         $data['status'] ??= 'active';
         if ($current === null && ($data['primary_contact'] ?? null) === null) {
@@ -362,14 +415,33 @@ final class StudentImportService
         $legacy = StudentLookup::SERVICE_TYPE_ALIASES[$rawType] ?? self::mapChoice($rawType, array_map(static fn (array $v): string => $v[0], StudentLookup::SERVICE_TYPES));
         $code = isset(StudentLookup::SERVICE_TYPES[$legacy]) ? strtoupper($legacy) : self::mapChoice($rawType, self::choices()['enroll_service_type']);
         $typeId = $rawType === '' ? null : $db->fetchColumn('SELECT id FROM service_types WHERE code = ? OR name_th = ?', [strtoupper($code), $rawType]);
-        if ($typeId === null) {
-            $errors['enroll_service_type'][] = $rawType === '' ? 'กรุณาระบุลักษณะการรับบริการเมื่อกรอกข้อมูลการรับบริการ' : "ไม่พบลักษณะการรับบริการ \"{$rawType}\"";
-        }
         $yearId = isset($r['enroll_year'])
             ? $db->fetchColumn('SELECT id FROM academic_years WHERE year_be = ?', [(int) $r['enroll_year']])
             : StudentService::currentYearId();
         if ($yearId === null) {
             $errors['enroll_academic_year_id'][] = isset($r['enroll_year']) ? "ไม่พบปีการศึกษา {$r['enroll_year']}" : 'ยังไม่ได้ตั้งปีการศึกษาปัจจุบัน';
+        }
+        // ห้องบริการ: ชื่อห้อง (ไม่สนใจเว้นวรรค) หรือรหัสห้อง ของปีการศึกษานั้น · ไม่ระบุลักษณะ = ใช้ลักษณะของห้อง
+        $room = null;
+        if (isset($r['enroll_room']) && $yearId !== null) {
+            $rooms = $db->fetchAll(
+                "SELECT id, service_type_id, service_location_id FROM service_rooms
+                 WHERE academic_year_id = ? AND (room_code = ? OR REPLACE(name_th, ' ', '') = ?)" . ($typeId !== null ? ' AND service_type_id = ?' : ''),
+                array_merge([$yearId, $r['enroll_room'], str_replace(' ', '', (string) $r['enroll_room'])], $typeId !== null ? [(int) $typeId] : [])
+            );
+            if (count($rooms) === 1) {
+                $room = $rooms[0];
+                if ($rawType === '') {
+                    $typeId = $room['service_type_id'];
+                }
+            } else {
+                $errors['enroll_service_room_id'][] = $rooms === []
+                    ? "ไม่พบห้องบริการ \"{$r['enroll_room']}\" ในปีการศึกษา" . ($typeId !== null ? 'และลักษณะการรับบริการ' : '') . 'ที่ระบุ'
+                    : "มีห้องบริการชื่อ \"{$r['enroll_room']}\" มากกว่า 1 ห้อง กรุณาใส่รหัสห้องแทน";
+            }
+        }
+        if ($typeId === null && ($rawType !== '' || !isset($r['enroll_room']) || $room !== null)) {
+            $errors['enroll_service_type'][] = $rawType === '' ? 'กรุณาระบุลักษณะการรับบริการเมื่อกรอกข้อมูลการรับบริการ' : "ไม่พบลักษณะการรับบริการ \"{$rawType}\"";
         }
         // สถานที่ให้บริการ: รหัส/ชื่อของสถานที่ในลักษณะนั้น หรือรหัส/ชื่อหน่วยสิทธิ์ที่ผูกไว้ (เช่น SU_MAECHAI)
         $locationId = null;
@@ -383,15 +455,9 @@ final class StudentImportService
                 $errors['enroll_service_location_id'][] = "ไม่พบห้องเรียน/หน่วยบริการ/สถานที่ \"{$r['enroll_unit']}\" ในลักษณะการรับบริการที่ระบุ";
             }
         }
-        $roomId = null;
-        if (isset($r['enroll_room_code']) && $yearId !== null) {
-            $room = $db->fetch('SELECT id, service_location_id FROM service_rooms WHERE room_code = ? AND academic_year_id = ?', [$r['enroll_room_code'], $yearId]);
-            $roomId = $room['id'] ?? null;
-            if ($roomId === null) {
-                $errors['enroll_service_room_id'][] = "ไม่พบห้องบริการรหัส {$r['enroll_room_code']} ในปีการศึกษาที่ระบุ";
-            } elseif ($locationId === null && !isset($r['enroll_unit'])) {
-                $locationId = $room['service_location_id']; // ไม่ระบุสถานที่: ใช้สถานที่ของห้อง
-            }
+        $roomId = $room['id'] ?? null;
+        if ($room !== null && !isset($r['enroll_unit'])) {
+            $locationId = $room['service_location_id']; // ไม่ระบุสถานที่: ใช้สถานที่ของห้อง
         }
         $teacherId = null;
         if (isset($r['enroll_teacher_code'])) {
@@ -516,7 +582,7 @@ final class StudentImportService
 
     /**
      * หัวคอลัมน์ใช้ชื่ออังกฤษตามไฟล์ต้นแบบ หรือชื่อภาษาไทยตามหน้าคำอธิบายก็ได้
-     * @return array{0: list<array<string,string>>, 1: list<string>}
+     * @return array{0: list<array<string,string>>, 1: list<string>, 2: list<string>} แถวข้อมูล, คอลัมน์ที่อ่านได้, หัวคอลัมน์ที่ไม่รู้จัก
      */
     private static function parse(string $content): array
     {
@@ -539,7 +605,7 @@ final class StudentImportService
         if (!is_array($header)) {
             throw new ValidationException(['file' => ['ไม่พบหัวคอลัมน์ในไฟล์']]);
         }
-        $aliases = [];
+        $aliases = self::LEGACY_HEADERS;
         foreach (self::columnLabels() as $key => $label) {
             $aliases[mb_strtolower($key)] = $key;
             $aliases[mb_strtolower($label)] = $key;
@@ -547,11 +613,19 @@ final class StudentImportService
         $map = [];
         $unknown = [];
         foreach ($header as $i => $h) {
-            $h = mb_strtolower(trim((string) $h));
+            $h = trim((string) $h);
             if ($h === '') {
                 continue;
             }
-            isset($aliases[$h]) ? $map[$i] = $aliases[$h] : $unknown[] = $h;
+            $key = $aliases[mb_strtolower($h)] ?? null;
+            if ($key === null) {
+                $unknown[] = $h;
+            } elseif (in_array($key, $map, true)) {
+                // หัวซ้ำทำให้ค่าทับกันเงียบ ๆ (เช่น "หมายเหตุ" 2 คอลัมน์)
+                throw new ValidationException(['file' => ["หัวคอลัมน์ซ้ำ: \"{$h}\" กรุณาแก้ไขให้เหลือคอลัมน์เดียว (หมายเหตุของการรับบริการใช้ \"" . self::ENROLL_COLUMNS['enroll_note'] . '")']]);
+            } else {
+                $map[$i] = $key;
+            }
         }
         $missing = array_diff(['first_name', 'last_name'], $map);
         if ($missing !== []) {
@@ -575,7 +649,7 @@ final class StudentImportService
         }
         fclose($handle);
 
-        return [$records, array_values($map)];
+        return [$records, array_values($map), $unknown];
     }
 
     private static function csvLine(array $cells): string

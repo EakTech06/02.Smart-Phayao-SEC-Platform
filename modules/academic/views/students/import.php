@@ -3,8 +3,7 @@
 use Modules\Academic\Services\StudentImportService;
 
 /** @var array|null $preview */
-/** @var list<array> $units */
-/** @var int|null $currentYearId */
+/** @var list<array{type:string, locations:list<string>, rooms:list<string>}> $places */
 
 $labels = StudentImportService::columnLabels();
 $choices = StudentImportService::choices();
@@ -47,16 +46,37 @@ $choices = StudentImportService::choices();
           <ul class="mb-0 ps-3">
             <li>จำเป็น: <code>first_name</code>, <code>last_name</code> ใส่เฉพาะคอลัมน์ที่มีข้อมูลก็ได้ ลำดับคอลัมน์ไม่สำคัญ</li>
             <li>หัวคอลัมน์ใช้ชื่ออังกฤษตามไฟล์ต้นแบบ หรือชื่อภาษาไทยตามตารางด้านขวาก็ได้</li>
+            <li>ลบแถวตัวอย่างในไฟล์ต้นแบบก่อนนำเข้า</li>
             <li><code>student_code</code> เว้นว่าง = ระบบออกเลขให้ / ใส่เลขเดิมจากระบบ SET ได้</li>
             <li>วันที่: <code>16/05/2568</code> หรือ <code>2568-05-16</code> (พ.ศ. หรือ ค.ศ.)</li>
             <li>ช่องตัวเลือกใส่ได้ทั้งรหัสหรือชื่อภาษาไทย เช่น <code>male</code> หรือ <code>ชาย</code></li>
             <li>เลขบัตร 13 หลักใน Excel: ตั้งรูปแบบคอลัมน์เป็น <strong>ข้อความ</strong> ก่อนวาง ไม่เช่นนั้นจะกลายเป็น 1.1E+12</li>
             <li>ไม่กรอกที่อยู่ปัจจุบัน (<code>cur_*</code>) = ใช้ที่อยู่ตามทะเบียนบ้าน</li>
-            <li>การรับบริการ (<code>enroll_*</code>) ใช้กับนักเรียนใหม่ · <code>enroll_year</code> ว่าง = ปีการศึกษาปัจจุบัน ·
-              <code>enroll_unit</code>: <?= e(implode(', ', array_column($units, 'name_th'))) ?></li>
+            <li><code>guardian_source</code> ใส่ บิดา หรือ มารดา = ใช้ข้อมูลบิดา/มารดาเป็นผู้ปกครอง ไม่ต้องกรอกซ้ำ · ผู้ปกครองเป็นบุคคลอื่น ให้เว้นว่างแล้วกรอก <code>guardian_*</code></li>
+            <li>การรับบริการ (<code>enroll_*</code>) ใช้กับนักเรียนใหม่ · <code>enroll_year</code> ว่าง = ปีการศึกษาปัจจุบัน</li>
+            <li><code>enroll_room</code> ใส่ชื่อห้องบริการ ระบบเติมลักษณะ สถานที่ ครู และระดับชั้นของห้องให้เมื่อเว้นว่าง · ไม่ระบุห้อง ให้กรอก <code>enroll_service_type</code> และ <code>enroll_unit</code> ตามตารางด้านล่าง</li>
             <li>ไม่รับข้อมูลความพิการ/สุขภาพทาง CSV (ข้อมูลอ่อนไหว บันทึกผ่านหน้าข้อมูลนักเรียน)</li>
             <li>Excel: บันทึกเป็น "CSV UTF-8 (Comma delimited)"</li>
           </ul>
+        </div>
+      </div>
+      <div class="card shadow-sm mt-3">
+        <div class="card-header bg-white fw-semibold"><i class="bi bi-geo-alt me-1"></i>สถานที่และห้องบริการที่กรอกได้</div>
+        <div class="table-responsive">
+          <table class="table table-sm mb-0 small">
+            <thead class="table-light"><tr><th>ลักษณะการรับบริการ</th><th>สถานที่ (<code>enroll_unit</code>)</th><th>ห้องบริการ (ปัจจุบัน) (<code>enroll_room</code>)</th></tr></thead>
+            <tbody>
+              <?php foreach ($places as $p): ?>
+                <tr>
+                  <td><?= e($p['type']) ?></td>
+                  <td><?php if ($p['locations'] === []): ?><span class="text-muted">ไม่ต้องระบุ</span><?php else: ?>
+                    <?php foreach ($p['locations'] as $name): ?><div><?= e($name) ?></div><?php endforeach; ?><?php endif; ?></td>
+                  <td><?php if ($p['rooms'] === []): ?><span class="text-muted">-</span><?php else: ?>
+                    <?php foreach ($p['rooms'] as $name): ?><div><?= e($name) ?></div><?php endforeach; ?><?php endif; ?></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -93,6 +113,12 @@ $choices = StudentImportService::choices();
       </div>
       <p class="small text-muted">คอลัมน์ที่อ่านได้ <?= count($preview['columns']) ?> คอลัมน์: <?= e(implode(', ', $preview['columns'])) ?></p>
 
+      <?php if ($preview['ignored'] !== []): ?>
+        <div class="alert alert-warning small">
+          <span class="fw-semibold">ไม่นำเข้า <?= count($preview['ignored']) ?> คอลัมน์ที่ระบบไม่รู้จัก:</span> <?= e(implode(', ', $preview['ignored'])) ?>
+          <div>ตรวจสอบว่าหัวคอลัมน์ตรงกับไฟล์ต้นแบบ · ข้อมูลความพิการ/สุขภาพบันทึกผ่านหน้าข้อมูลนักเรียนเท่านั้น</div>
+        </div>
+      <?php endif; ?>
       <?php if ($hasErrors): ?>
         <div class="alert alert-danger">
           <div class="fw-semibold mb-1">พบข้อผิดพลาด ยังไม่มีการบันทึกข้อมูล กรุณาแก้ไขไฟล์แล้วอัปโหลดใหม่</div>
